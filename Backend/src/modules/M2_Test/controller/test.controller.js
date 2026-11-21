@@ -54,6 +54,30 @@ function validatePteSingularSections(exam_type, test_category, sections) {
   return null;
 }
 
+/** Reject empty sections / empty question text / placeholder-only payloads. */
+function validateSectionsContent(sections) {
+  if (!Array.isArray(sections) || sections.length === 0) {
+    return "Add at least one section.";
+  }
+  for (let i = 0; i < sections.length; i++) {
+    const sec = sections[i];
+    const lbl = `Section ${i + 1} (${sec.section_type || "unknown"})`;
+    const qs = sec.questions || [];
+    if (qs.length === 0) {
+      return `${lbl}: Add at least one question.`;
+    }
+    for (let qi = 0; qi < qs.length; qi++) {
+      const q = qs[qi];
+      const text = String(q.question_text || "").trim();
+      const qType = String(q.question_type || "").toLowerCase();
+      if (!text || qType === "placeholder" || /section placeholder/i.test(text)) {
+        return `${lbl} Q${qi + 1}: Question text is required (placeholder not allowed).`;
+      }
+    }
+  }
+  return null;
+}
+
 function extractCloudinaryPublicId(url) {
   if (!url) return null;
   try {
@@ -361,6 +385,10 @@ export const createFullTest = async (req, res) => {
       const err = await testModel.validateFullMockSections(value.sections);
       if (err) return res.status(400).json({ success: false, message: err });
     }
+    const contentErr = validateSectionsContent(value.sections);
+    if (contentErr) {
+      return res.status(400).json({ success: false, message: contentErr });
+    }
     await client.query("BEGIN");
     // This is a comment: multiple singular_module tests per exam+section are ALLOWED
     // (e.g. two IELTS Reading practice mocks). Old one-per-type lock kept below for reference.
@@ -447,6 +475,10 @@ export const upsertTestNested = async (req, res) => {
     if (mergedCat === "full_mock") {
       const err = await testModel.validateFullMockSections(value.sections);
       if (err) return res.status(400).json({ success: false, message: err });
+    }
+    const contentUpsertErr = validateSectionsContent(value.sections);
+    if (contentUpsertErr) {
+      return res.status(400).json({ success: false, message: contentUpsertErr });
     }
     await client.query("BEGIN");
     // This is a comment: allow multiple singular mocks of the same section type on upsert

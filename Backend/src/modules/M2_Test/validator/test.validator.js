@@ -42,7 +42,8 @@ const sectionSchema = Joi.object({
   instructions: Joi.string().allow(null, ""),
   question_types_allowed: Joi.array().items(Joi.string()).default([]),
   task_count: Joi.number().integer().min(1).default(1),
-  questions: Joi.array().items(questionSchema).default([]),
+  // This is a comment: empty sections are rejected — mobile runtime needs real questions
+  questions: Joi.array().items(questionSchema).min(1).required(),
 });
 
 export const createTestSchema = Joi.object({

@@ -1116,8 +1116,9 @@ export function TestBuilder() {
       s.id === sid ? { ...s, questions: s.questions.map(q => q.id === qid ? { ...q, ...u } : q) } : s
     ));
 
-  // ── Validation ──
-  const getErrors = () => {
+  // ── Validation (errors block Next / Draft / Publish) ──
+  const getErrors = (opts?: { requireMedia?: boolean }) => {
+    const requireMedia = opts?.requireMedia !== false;
     const errors: { type: 'error' | 'warning'; msg: string }[] = [];
     if (!title.trim()) errors.push({ type: 'error', msg: 'Test title is required.' });
     if (sections.length === 0) errors.push({ type: 'error', msg: 'Add at least one section.' });
@@ -1126,42 +1127,107 @@ export function TestBuilder() {
       const lbl = `Section ${i + 1} (${sec.moduleType})`;
       const isWriting = sec.moduleType === 'Writing' || sec.moduleType === 'Speaking & Writing';
 
-      if (sec.moduleType === 'Listening') {
+      if (requireMedia && sec.moduleType === 'Listening') {
         const hasHttps = /^https?:\/\//i.test(sec.audioFile || '');
         const hasPendingFile = Boolean(sec.audioFileData);
         if (!hasHttps && !hasPendingFile) {
           errors.push({
             type: 'error',
-            msg: `${lbl}: Upload listening audio (MP3/WAV) before publish — a filename alone is not enough.`,
+            msg: `${lbl}: Upload listening audio (MP3/WAV) — a filename alone is not enough.`,
           });
         }
       }
 
       if (isWriting) {
-        // Task 1 Academic: chart required
-        if (sec.writingTask === 'Task 1' && sec.task1Track === 'Academic' && !sec.chartImage && !sec.chartImageData)
+        if (
+          requireMedia &&
+          sec.writingTask === 'Task 1' &&
+          sec.task1Track === 'Academic' &&
+          !sec.chartImage &&
+          !sec.chartImageData
+        ) {
           errors.push({ type: 'error', msg: `${lbl}: Chart/visual is required for Academic Task 1.` });
-
-        // Word limit
+        }
         const wlMin = sec.writingTask === 'Task 2' ? 250 : 150;
-        if (!sec.minWordLimit || sec.minWordLimit < wlMin)
+        if (!sec.minWordLimit || sec.minWordLimit < wlMin) {
           errors.push({ type: 'error', msg: `${lbl}: ${sec.writingTask} word limit must be ≥ ${wlMin} words.` });
+        }
       }
 
-      if (sec.questions.length === 0)
-        errors.push({ type: 'warning', msg: `${lbl}: No questions added yet.` });
+      if (sec.questions.length === 0) {
+        errors.push({ type: 'error', msg: `${lbl}: Add at least one question before continuing.` });
+        return;
+      }
 
       sec.questions.forEach((q, qi) => {
-        if (!q.text.trim())
-          errors.push({ type: 'warning', msg: `${lbl} Q${qi + 1}: Question text is empty.` });
+        const qLbl = `${lbl} Q${qi + 1}`;
+        if (!q.text.trim()) {
+          errors.push({ type: 'error', msg: `${qLbl}: Question / prompt text is required.` });
+        }
+
+        if (q.type === 'MCQ') {
+          const filled = q.options.filter(o => o.trim());
+          if (filled.length < 2) {
+            errors.push({ type: 'error', msg: `${qLbl} (MCQ): Provide at least 2 options.` });
+          }
+          if (!q.answer.trim()) {
+            errors.push({ type: 'error', msg: `${qLbl} (MCQ): Select the correct answer.` });
+          }
+        }
+
+        if (q.type === 'Multi-select') {
+          const filled = q.options.filter(o => o.trim());
+          if (filled.length < 2) {
+            errors.push({ type: 'error', msg: `${qLbl} (Multi-select): Provide at least 2 options.` });
+          }
+          if (q.multiSelectAnswers.filter(Boolean).length < 1) {
+            errors.push({ type: 'error', msg: `${qLbl} (Multi-select): Check at least one correct option.` });
+          }
+        }
+
+        if (q.type === 'True/False/NG' || q.type === 'Yes/No/NG') {
+          if (!q.answer.trim()) {
+            errors.push({ type: 'error', msg: `${qLbl}: Select True/False/NG or Yes/No/NG.` });
+          }
+        }
+
+        if (q.type === 'Matching') {
+          const pairs = q.matchingPairs.filter(p => p.key.trim() && p.value.trim());
+          if (pairs.length < 1) {
+            errors.push({ type: 'error', msg: `${qLbl} (Matching): Add at least one complete key→value pair.` });
+          }
+        }
+
+        if (['Short Answer', 'Sentence Completion', 'Form Fill'].includes(q.type)) {
+          if (!q.correctAnswer.trim() && !q.answer.trim()) {
+            errors.push({ type: 'error', msg: `${qLbl}: Correct answer / key is required.` });
+          }
+        }
+
+        if (q.type.startsWith('Part') && q.recordingLimit < 30) {
+          errors.push({ type: 'error', msg: `${qLbl}: Recording limit must be at least 30 seconds.` });
+        }
       });
     });
     return errors;
   };
 
-  const allErrors      = getErrors();
+  /** Step gates: Step 1 = title; Step 2+ = structure + question content (media optional until publish). */
+  const getStepErrors = (fromStep: number) => {
+    if (fromStep <= 1) {
+      const errs: { type: 'error' | 'warning'; msg: string }[] = [];
+      if (!title.trim()) errs.push({ type: 'error', msg: 'Please enter a test title to continue.' });
+      return errs;
+    }
+    // Structure + questions without forcing listening audio / chart yet (those block publish)
+    return getErrors({ requireMedia: false });
+  };
+
+  const allErrors      = getErrors({ requireMedia: true });
   const blockingErrors = allErrors.filter(e => e.type === 'error');
   const canPublish     = blockingErrors.length === 0 && title.trim() !== '';
+  const draftErrors    = getErrors({ requireMedia: false }).filter(e => e.type === 'error');
+  const canSaveDraft   = draftErrors.length === 0;
   const totalQuestions = sections.reduce((n, s) => n + s.questions.length, 0);
 
   const currentBuilderState = () => ({ title, testType, difficulty, duration, mode, singleModule, sections });
@@ -1188,8 +1254,20 @@ export function TestBuilder() {
   };
 
   const handleDraft = () => {
-    if (!title.trim()) { toast.error('Please enter a test title.'); return; }
+    if (!canSaveDraft) {
+      toast.error(draftErrors[0]?.msg || 'Add sections and complete questions before saving a draft.');
+      return;
+    }
     void persistTest(false);
+  };
+
+  const handleNext = () => {
+    const stepErrs = getStepErrors(step);
+    if (stepErrs.length > 0) {
+      toast.error(stepErrs[0].msg);
+      return;
+    }
+    setStep(s => s + 1);
   };
 
   // ── Step renderers ──
@@ -1199,7 +1277,10 @@ export function TestBuilder() {
       <div>
         <Label>Test Title *</Label>
         <input
-          type="text" value={title} onChange={e => setTitle(e.target.value)}
+          type="text"
+          data-testid="builder-title"
+          value={title}
+          onChange={e => setTitle(e.target.value)}
           placeholder="e.g., IELTS Academic Full Mock – Batch A (May 2026)"
           className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400 transition-colors"
         />
@@ -1300,8 +1381,28 @@ export function TestBuilder() {
     </div>
   );
 
-  const renderStep2 = () => (
-    <div className="space-y-4">
+  const renderStep2 = () => {
+    const structureErrs = getErrors({ requireMedia: false }).filter(e => e.type === 'error');
+    return (
+    <div className="space-y-4" data-testid="builder-step-2">
+      {structureErrs.length > 0 && (
+        <div
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3"
+          data-testid="builder-step2-errors"
+        >
+          <div className="text-sm font-semibold text-red-700 flex items-center gap-2 mb-1">
+            <AlertTriangle size={14} /> Fix before Next
+          </div>
+          <ul className="space-y-0.5">
+            {structureErrs.slice(0, 6).map((e, i) => (
+              <li key={i} className="text-xs text-red-600">• {e.msg}</li>
+            ))}
+            {structureErrs.length > 6 && (
+              <li className="text-xs text-red-500">…and {structureErrs.length - 6} more</li>
+            )}
+          </ul>
+        </div>
+      )}
       <div className="flex items-center gap-4 p-3 rounded-xl bg-white border border-gray-200 flex-wrap">
         <div className="flex items-center gap-2 text-sm">
           <span className="px-2 py-0.5 rounded-full text-xs font-semibold text-white" style={{ background: '#007BFF' }}>{testType}</span>
@@ -1332,7 +1433,8 @@ export function TestBuilder() {
         </button>
       )}
     </div>
-  );
+    );
+  };
 
   const renderStep3 = () => (
     <div className="space-y-4">
@@ -1375,8 +1477,11 @@ export function TestBuilder() {
               {sec.chartImage && <span className="ml-auto text-xs flex items-center gap-1 text-purple-600"><ImageIcon size={12} />{sec.chartImage}</span>}
             </div>
             {sec.questions.length === 0 ? (
-              <div className="px-4 py-4 text-sm text-gray-400 flex items-center gap-2">
-                <AlertTriangle size={14} className="text-amber-400" /> No questions in this section
+              <div
+                className="px-4 py-4 text-sm text-red-600 flex items-center gap-2 bg-red-50"
+                data-testid={`section-empty-${sec.moduleType}`}
+              >
+                <AlertTriangle size={14} className="text-red-500" /> No questions in this section — add at least one
               </div>
             ) : (
               <div className="divide-y divide-gray-100">
@@ -1444,8 +1549,11 @@ export function TestBuilder() {
             </ul>
           </div>
         )}
-        {errors.length >= 0 && (
-          <div className="rounded-xl border border-green-200 bg-green-50 p-4 flex items-center gap-3">
+        {errs.length === 0 && (
+          <div
+            className="rounded-xl border border-green-200 bg-green-50 p-4 flex items-center gap-3"
+            data-testid="builder-checks-passed"
+          >
             <CheckCircle2 size={20} className="text-green-500 shrink-0" />
             <div>
               <div className="text-sm font-semibold text-green-700">All checks passed — ready to {isEditMode ? 'update' : 'publish'}!</div>
@@ -1488,14 +1596,20 @@ export function TestBuilder() {
         </div>
         <div className="flex gap-3">
           <button
-            onClick={handleDraft} disabled={saving}
+            type="button"
+            data-testid="builder-save-draft"
+            onClick={handleDraft}
+            disabled={saving || !canSaveDraft}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
           >
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
             Save as Draft
           </button>
           <button
-            onClick={handlePublish} disabled={!canPublish || saving}
+            type="button"
+            data-testid="builder-publish"
+            onClick={handlePublish}
+            disabled={!canPublish || saving}
             className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ background: canPublish && !saving ? '#007BFF' : '#9CA3AF' }}
           >
@@ -1616,10 +1730,9 @@ export function TestBuilder() {
           )}
           {step < 4 && (
             <button
-              onClick={() => {
-                if (step === 1 && !title.trim()) { toast.error('Please enter a test title to continue.'); return; }
-                setStep(s => s + 1);
-              }}
+              type="button"
+              data-testid="builder-next"
+              onClick={handleNext}
               className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-90"
               style={{ background: '#007BFF' }}
             >

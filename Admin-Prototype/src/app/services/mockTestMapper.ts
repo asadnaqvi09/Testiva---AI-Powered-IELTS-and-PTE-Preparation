@@ -276,32 +276,10 @@ export function mapSectionToApi(
   durationMinutes?: number,
 ): Record<string, unknown> {
   const sectionType = moduleToSectionType(section.moduleType);
-  const questions = section.questions.length
-    ? section.questions.map((q, i) =>
-        mapQuestionToApi(q, section, i + 1, audioUrl, imageUrl),
-      )
-    : [
-        {
-          question_type: 'placeholder',
-          sub_question_type: null,
-          passage_text: section.passage || null,
-          question_text: `${section.moduleType} section placeholder`,
-          word_limit_instruction: null,
-          options: [],
-          correct_answer: {},
-          content: section.cueCard ? { cue_card: section.cueCard } : {},
-          audio_url: audioUrl || null,
-          image_url: imageUrl || null,
-          order_number: 1,
-          marks: 1,
-          difficulty: 'medium',
-          min_words: section.minWordLimit || 0,
-          max_words: 0,
-          prep_time_seconds: 0,
-          record_time_seconds: 0,
-          tags: [],
-        },
-      ];
+  // This is a comment: no placeholder questions — empty sections must fail API validation
+  const questions = section.questions.map((q, i) =>
+    mapQuestionToApi(q, section, i + 1, audioUrl, imageUrl),
+  );
 
   const payload: Record<string, unknown> = {
     section_name: section.moduleType,
