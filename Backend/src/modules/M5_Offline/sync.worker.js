@@ -7,6 +7,10 @@ import { evaluateReadingSection } from "../M6_AI/evaluators/reading.evaluator.js
 import { evaluateListeningSection } from "../M6_AI/evaluators/listening.evaluator.js";
 import * as writingEvaluation from "../M6_AI/evaluators/writing.evaluator.js";
 import * as speakingEvaluation from "../M6_AI/evaluators/speaking.evaluator.js";
+import {
+  tryConsumeMockAiSlot,
+  MOCK_AI_SKIP_FEEDBACK,
+} from "../M6_AI/services/mockAiBudget.service.js";
 import { getSocketServer } from "../../config/socket.js";
 import { handleTestResultSyncedNotification } from "../M9_Notification/engine/notification.engine.js";
 
@@ -142,6 +146,22 @@ syncQueue.process(async (job) => {
     let cumulativeFeedback = [];
     const writingScores = [];
     const speakingScores = [];
+
+    // This is a comment: Phase B — one Redis slot per attempt; online path may pre-set mockAiAllowed
+    let mockAiAllowed = job.data.mockAiAllowed;
+    if (mockAiAllowed === undefined) {
+      const budget = await tryConsumeMockAiSlot(userId);
+      mockAiAllowed = budget.allowed;
+      if (!budget.allowed) {
+        console.warn(
+          `[PHASE B BUDGET]: user ${userId} mock AI skipped (${budget.reason}) used=${budget.used}/${budget.limit}`,
+        );
+      }
+    }
+    if (!mockAiAllowed) {
+      cumulativeFeedback.push(MOCK_AI_SKIP_FEEDBACK);
+    }
+
     for (const resp of responses) {
       const qType = (resp.question_type || "").toLowerCase();
       const subType = (resp.sub_question_type || "").toLowerCase();
@@ -153,6 +173,14 @@ syncQueue.process(async (job) => {
         qType === "speaking" ||
         ["part_1", "part_2", "part_3"].includes(subType);
       if (isWritingAi) {
+        if (!mockAiAllowed) {
+          await Progress.updateResponseAiFeedback(
+            attemptId,
+            resp.question_id,
+            MOCK_AI_SKIP_FEEDBACK,
+          ).catch(() => {});
+          continue;
+        }
         try {
           const essayText = resp.user_answer?.text_essay || (typeof resp.user_answer === "string" ? resp.user_answer : "");
           const fb = await writingEvaluation.evaluateWriting(userId, attemptId, examType, resp.question_text, essayText, {
@@ -179,6 +207,14 @@ syncQueue.process(async (job) => {
           console.error(`[AI RECOVERY ERROR]: Attempt ID ${attemptId} Writing Evaluation failure: `, err);
         }
       } else if (isSpeakingAi) {
+        if (!mockAiAllowed) {
+          await Progress.updateResponseAiFeedback(
+            attemptId,
+            resp.question_id,
+            MOCK_AI_SKIP_FEEDBACK,
+          ).catch(() => {});
+          continue;
+        }
         try {
           const sData = resolveSpeakingInput(resp);
           if (!sData.transcribedText && !sData.audioUrl) {

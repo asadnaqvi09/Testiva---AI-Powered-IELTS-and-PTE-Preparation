@@ -50,6 +50,7 @@ class _AIRecommendationCardState extends State<AIRecommendationCard> {
                 ? '$reason\n\n${body['tip']}'
                 : body['tip'].toString();
             _cta = focus != null ? 'Practice $focus →' : 'Open Prep →';
+            // This is a comment: only mark sample when API failed client-side; sql/groq/cache are real tips
             _isSample = source == 'fallback';
             _loading = false;
           });

@@ -7,6 +7,7 @@ import { cacheDelByPrefix } from "../../../utils/redisCache.js";
 import { computeAttemptBandScores, sumMarks, bandToCefr } from "../../../utils/bandScore.js";
 import { evaluateReadingSection } from "../../M6_AI/evaluators/reading.evaluator.js";
 import { evaluateListeningSection } from "../../M6_AI/evaluators/listening.evaluator.js";
+import { tryConsumeMockAiSlot } from "../../M6_AI/services/mockAiBudget.service.js";
 
 /** Authenticated student upload for speaking mock audio → Cloudinary URL. */
 export const uploadSpeakingAudio = async (req, res) => {
@@ -61,6 +62,7 @@ export const submitTest = async (req, res) => {
     const { error, value } = submitFullTestSchema.validate(req.body);
     if (error) return res.status(400).json({ success: false, message: error.details[0].message });
     if (value.is_offline) {
+      // This is a comment: Phase B budget consumed inside sync.worker (offline path)
       const job = await addSyncJob({ userId, testData: value });
       return res.status(202).json({
         success: true,
@@ -153,21 +155,32 @@ export const submitTest = async (req, res) => {
       await client.query("COMMIT");
       await bustUserTestCaches(userId);
       if (hasSubjectiveSection) {
-        await addSyncJob({ 
-          userId, 
+        // This is a comment: Phase B — O(1) Redis slot; W/S Gemini only if allowed (R/L always scored)
+        const budget = await tryConsumeMockAiSlot(userId);
+        await addSyncJob({
+          userId,
           attemptId,
           testData: value,
-          isOnlineAsyncHook: true 
+          isOnlineAsyncHook: true,
+          mockAiAllowed: budget.allowed,
         });
         return res.status(202).json({
           success: true,
-          message: "Test content captured. Writing/Speaking evaluation has been delegated to background AI pipelines.",
+          message: budget.allowed
+            ? "Test content captured. Writing/Speaking evaluation has been delegated to background AI pipelines."
+            : "Test saved. Daily mock AI budget reached — Reading/Listening will score; Writing/Speaking AI skipped.",
           data: {
             attempt_id: attemptId,
             attemptId,
             status: "pending",
             next_poll_after_ms: 4000,
             poll_url: `/api/v1/progress/result/${attemptId}`,
+            mock_ai: {
+              allowed: budget.allowed,
+              remaining: budget.remaining,
+              limit: budget.limit,
+              reason: budget.reason,
+            },
           },
         });
       }

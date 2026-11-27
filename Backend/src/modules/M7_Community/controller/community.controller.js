@@ -46,7 +46,8 @@ export const createPost = async (req, res) => {
       content: body.content,
       imageUrl: body.image_url || null,
       isFlagged: moderation.isFlagged,
-      flaggedBy: moderation.isFlagged ? 'ai' : null,
+      // This is a comment: Phase A — persist local|ai from moderation lane (admin still human-flags)
+      flaggedBy: moderation.isFlagged ? (moderation.flaggedBy || 'local') : null,
       flagReason: buildFlagReason(moderation),
     });
     const fullPost = await PostModel.getPostById(post.id);
@@ -144,7 +145,7 @@ export const updatePost = async (req, res) => {
       title: body.title,
       content: body.content,
       isFlagged: moderation.isFlagged,
-      flaggedBy: moderation.isFlagged ? 'ai' : null,
+      flaggedBy: moderation.isFlagged ? (moderation.flaggedBy || 'local') : null,
       flagReason: buildFlagReason(moderation),
     });
     if (!updated) return res.status(404).json({ success: false, message: 'Post not found or unauthorized' });
@@ -216,7 +217,7 @@ export const createComment = async (req, res) => {
       parentId: body.parent_id || null,
       content: body.content,
       isFlagged: moderation.isFlagged,
-      flaggedBy: moderation.isFlagged ? 'ai' : null,
+      flaggedBy: moderation.isFlagged ? (moderation.flaggedBy || 'local') : null,
       flagReason: buildFlagReason(moderation),
     });
     const fullComment = await CommentModel.getCommentById(comment.id);
@@ -287,7 +288,7 @@ export const updateComment = async (req, res) => {
       userId: req.user.id,
       content: body.content,
       isFlagged: moderation.isFlagged,
-      flaggedBy: moderation.isFlagged ? 'ai' : null,
+      flaggedBy: moderation.isFlagged ? (moderation.flaggedBy || 'local') : null,
       flagReason: buildFlagReason(moderation),
     });
     if (!updated) return res.status(404).json({ success: false, message: 'Comment not found or unauthorized' });

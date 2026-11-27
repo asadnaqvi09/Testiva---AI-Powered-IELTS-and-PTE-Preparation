@@ -33,14 +33,41 @@ export const otpLimiter = rateLimit({
   }
 });
 
+// This is a comment: Phase A — Mock evaluate / optional AI preview (Gemini quota)
 export const aiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 40,
+  max: isDev ? 80 : 40,
   message: {
     success: false,
-    message:"Hourly limit reached for AI feedback,Try Again later"
-  }
-})
+    message: "Hourly limit reached for AI feedback, Try Again later",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// This is a comment: recommendation lane — cache hits still pass; caps accidental Groq spam
+export const recommendationLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: isDev ? 120 : 60,
+  message: {
+    success: false,
+    message: "Too many recommendation requests, try again later",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// This is a comment: static feedback pool — cheap; still capped for abuse UX
+export const feedbackSuggestionLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: isDev ? 120 : 40,
+  message: {
+    success: false,
+    message: "Too many feedback suggestion requests, try again later",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

@@ -1,9 +1,10 @@
 import * as aiService from "../services/ai.service.js";
 import * as progressModel from "../../M4_Progress/models/progress.model.js";
 import { getModuleFocusRecommendation } from "../services/performanceInsight.service.js";
-import { generateJsonFromPrompt } from "../utils/gemini.helper.js";
-import { buildFeedbackSuggestionPrompt } from "../prompts/performanceInsight.prompt.js";
+import { pickStaticFeedbackSuggestion } from "../data/feedbackSuggestions.js";
 import { processAudioToText } from "../processors (Input Cleaning)/speaking.processor.js";
+import { tryConsumeMockAiSlot } from "../services/mockAiBudget.service.js";
+import { getShowcaseFlags } from "../../../config/showcase.js";
 
 export const evaluateSubmission = async (req, res) => {
   try {
@@ -19,6 +20,15 @@ export const evaluateSubmission = async (req, res) => {
     if (!att || att.user_id !== userId) {
       return res.status(403).json({ success: false, message: "Invalid attempt" });
     }
+    // This is a comment: Phase B — direct evaluate shares the same daily mock Gemini budget
+    const budget = await tryConsumeMockAiSlot(userId);
+    if (!budget.allowed) {
+      return res.status(429).json({
+        success: false,
+        message: "Daily mock AI budget reached. Try again tomorrow or raise MOCK_AI_MAX_PER_DAY.",
+        data: { mock_ai: budget },
+      });
+    }
     const feedback = await aiService.processEvaluation(
       userId,
       attempt_id,
@@ -30,6 +40,7 @@ export const evaluateSubmission = async (req, res) => {
       success: true,
       message: "AI Evaluation completed successfully",
       data: feedback,
+      mock_ai: { remaining: budget.remaining, limit: budget.limit },
     });
   } catch (error) {
     console.error("AI Controller Error:", error);
@@ -53,6 +64,14 @@ export const evaluateSpeaking = async (req, res) => {
     const att = await progressModel.getAttemptById(attempt_id);
     if (!att || att.user_id !== userId) {
       return res.status(403).json({ success: false, message: "Invalid attempt" });
+    }
+    const budget = await tryConsumeMockAiSlot(userId);
+    if (!budget.allowed) {
+      return res.status(429).json({
+        success: false,
+        message: "Daily mock AI budget reached. Try again tomorrow or raise MOCK_AI_MAX_PER_DAY.",
+        data: { mock_ai: budget },
+      });
     }
 
     let finalTranscript = transcribedText;
@@ -97,6 +116,7 @@ export const evaluateSpeaking = async (req, res) => {
     return res.status(200).json({
       success: true,
       data,
+      mock_ai: { remaining: budget.remaining, limit: budget.limit },
       stt: sttMeta
         ? {
             transcribedText: sttMeta.transcribedText,
@@ -133,25 +153,31 @@ export const patchResponseAiFeedback = async (req, res) => {
 export const getAiRecommendation = async (req, res) => {
   try {
     const examType = (req.query.exam_type || "IELTS").toUpperCase();
+    // This is a comment: Phase A/B — Groq→SQL (showcase forces SQL); Redis cache O(1) remounts
+    const { showcase } = getShowcaseFlags();
     const recommendation = await getModuleFocusRecommendation(req.user.id, examType);
-    // This is a comment: unified data shape (tip / focus_module / source)
     const tip =
       recommendation?.tip ||
       recommendation?.recommendation ||
       recommendation?.message ||
       "";
+    const source = recommendation?.source || "sql_fallback";
     return res.status(200).json({
       success: true,
       data: {
         tip,
         focus_module: recommendation?.focus_module || recommendation?.module || null,
         confidence: recommendation?.confidence ?? null,
-        source: recommendation?.source || "gemini",
+        source,
+        cached: Boolean(recommendation?.cached),
+        showcase,
         ...recommendation,
       },
-      // legacy top-level for older clients
+      // This is a comment: legacy top-level fields for older Flutter clients
       ...recommendation,
       tip,
+      source,
+      showcase,
     });
   } catch (error) {
     console.error("AI recommendation error:", error);
@@ -160,7 +186,7 @@ export const getAiRecommendation = async (req, res) => {
       message: error.message,
       data: {
         tip: "Keep a steady practice routine across all four skills this week.",
-        source: "fallback",
+        source: "sql_fallback",
       },
     });
   }
@@ -169,25 +195,13 @@ export const getAiRecommendation = async (req, res) => {
 export const getAiFeedbackSuggestion = async (req, res) => {
   try {
     const examType = (req.query.exam_type || req.user?.preference || "IELTS").toUpperCase();
-    const prompt = buildFeedbackSuggestionPrompt(examType);
-
-    try {
-      const json = await generateJsonFromPrompt(prompt);
-      if (json.suggestion) {
-        return res.status(200).json({ success: true, suggestion: String(json.suggestion).trim() });
-      }
-    } catch (apiErr) {
-      console.warn("Gemini API error in feedback suggestion:", apiErr.message);
-    }
-
-    const fallbackSuggestions = [
-      "The IELTS preparation content is very helpful. I would appreciate more full-length mock tests and real-time speaking evaluation.",
-      "I really like the interactive Reading prep module, but it would be great to have more exercises for Matching Headings.",
-      "The writing feedback is excellent, but please add an option to download the evaluation reports as PDF.",
-      "PTE mock tests are locked for free users; maybe add one free PTE diagnostic test to let us try the format.",
-    ];
-    const suggestion = fallbackSuggestions[Math.floor(Math.random() * fallbackSuggestions.length)];
-    return res.status(200).json({ success: true, suggestion });
+    // This is a comment: Phase A — static templates only; zero LLM tokens (O(1) pick)
+    const suggestion = pickStaticFeedbackSuggestion(examType);
+    return res.status(200).json({
+      success: true,
+      suggestion,
+      source: "static_pool",
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

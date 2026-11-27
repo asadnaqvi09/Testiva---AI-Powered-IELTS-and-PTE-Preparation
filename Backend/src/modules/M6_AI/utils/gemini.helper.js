@@ -1,4 +1,5 @@
 import { model } from "../../../config/gemini.js";
+import { getGeminiMaxAttempts } from "../../../config/showcase.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -39,19 +40,24 @@ export const parseGeminiJson = (rawText) => {
   }
 };
 
-const runGeminiWithRetry = async (content, maxAttempts = 3) => {
+const runGeminiWithRetry = async (content, maxAttempts) => {
+  // This is a comment: Phase B — showcase defaults to 1 attempt (no 429 retry storm)
+  const attempts = maxAttempts ?? getGeminiMaxAttempts();
   if (!process.env.GEMINI_API_KEY) {
     throw new Error("Gemini key missing or invalid in Backend .env (GEMINI_API_KEY)");
   }
   let lastError;
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const result = await model.generateContent(content);
       const text = (await result.response).text().trim();
       return parseGeminiJson(text);
     } catch (err) {
       lastError = normalizeGeminiError(err);
-      if (isRetryableGeminiError(err) && attempt < maxAttempts) {
+      const msg = String(err?.message || "");
+      // This is a comment: never retry hard 429 in showcase — saves free Gemini quota
+      if (msg.includes("429") && attempts <= 1) throw lastError;
+      if (isRetryableGeminiError(err) && attempt < attempts) {
         await sleep(1000 * attempt);
         continue;
       }
@@ -61,12 +67,12 @@ const runGeminiWithRetry = async (content, maxAttempts = 3) => {
   throw normalizeGeminiError(lastError);
 };
 
-export const generateJsonFromPrompt = async (prompt, maxAttempts = 3) =>
+export const generateJsonFromPrompt = async (prompt, maxAttempts) =>
   runGeminiWithRetry(prompt, maxAttempts);
 
 /**
  * Multimodal Gemini call (text + inline audio/image parts).
  * @param {Array<string|{text?:string,inlineData?:{mimeType:string,data:string}}>} parts
  */
-export const generateJsonFromMultimodal = async (parts, maxAttempts = 3) =>
+export const generateJsonFromMultimodal = async (parts, maxAttempts) =>
   runGeminiWithRetry(parts, maxAttempts);
