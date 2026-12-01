@@ -232,6 +232,18 @@ export function mapQuestionToApi(
     question_type: q.type.toLowerCase().replace(/\s+/g, '_'),
     sub_question_type: null,
   };
+  const content: Record<string, unknown> = {};
+  let options = q.options.filter(o => o !== undefined && String(o).trim() !== '');
+
+  if (q.type === 'Matching') {
+    const pairs = q.matchingPairs.filter(p => p.key.trim() && p.value.trim());
+    content.matching_items = pairs.map(p => p.key.trim());
+    const pairValues = pairs.map(p => p.value.trim());
+    // Public dropdown bank = mapped answers + any extra distractors in options
+    const merged = [...pairValues, ...options.map(String)];
+    options = Array.from(new Set(merged.filter(Boolean)));
+  }
+
   const payload: Record<string, unknown> = {
     question_type: mapped.question_type,
     sub_question_type: mapped.sub_question_type,
@@ -243,9 +255,9 @@ export function mapQuestionToApi(
         : section.writingTask === "Task 1" && section.minWordLimit
           ? `Write at least ${section.minWordLimit} words.`
           : null,
-    options: q.options.filter(o => o !== undefined),
+    options,
     correct_answer: buildCorrectAnswer(q),
-    content: {},
+    content,
     audio_url: sectionAudioUrl || null,
     image_url: sectionImageUrl || null,
     order_number: order,
@@ -263,7 +275,7 @@ export function mapQuestionToApi(
   };
   if (isUuid(q.id)) payload.id = q.id;
   if (section.cueCard && q.type === 'Part 2: Cue Card') {
-    payload.content = { cue_card: section.cueCard };
+    payload.content = { ...content, cue_card: section.cueCard };
   }
   return payload;
 }

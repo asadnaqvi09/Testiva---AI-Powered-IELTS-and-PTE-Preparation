@@ -26,6 +26,13 @@ export const uploadFileController = async (req, res) => {
                 message: "No file uploaded"
             });
         }
+        const fileSize = Number(req.file.size) || 0;
+        if (fileSize <= 0 || !req.file.buffer?.length) {
+            return res.status(400).json({
+                success: false,
+                message: "Empty PDF files are not allowed"
+            });
+        }
         const result = await uploadFileToCloudinary(
             req.file.buffer,
             req.file.originalname
@@ -35,7 +42,7 @@ export const uploadFileController = async (req, res) => {
             data: {
                 file_url: result.secure_url,
                 file_name: req.file.originalname,
-                file_size: req.file.size,
+                file_size: result.bytes || fileSize,
                 file_type: req.file.mimetype
             },
             message: "File uploaded successfully"

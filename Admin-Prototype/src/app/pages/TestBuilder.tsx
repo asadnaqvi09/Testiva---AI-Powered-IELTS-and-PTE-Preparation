@@ -137,7 +137,14 @@ const makeQuestion = (type: string): TestQuestion => ({
   text: '',
   options: ['MCQ', 'Multi-select'].includes(type) ? ['', '', '', ''] : [],
   answer: '',
-  matchingPairs: type === 'Matching' ? [{ key: '', value: '' }] : [],
+  matchingPairs: type === 'Matching'
+    ? [
+        { key: '', value: '' },
+        { key: '', value: '' },
+        { key: '', value: '' },
+        { key: '', value: '' },
+      ]
+    : [],
   wordLimit: ['Short Answer', 'Sentence Completion'].includes(type) ? 50 : 0,
   correctAnswer: '',
   prepTime: type.startsWith('Part') ? 60 : 0,
@@ -645,44 +652,80 @@ function QuestionForm({ q, sectionId, onUpdate, onRemove, index, sectionColor }:
           )}
 
           {q.type === 'Matching' && (
-            <div>
-              <Label>Match Pairs</Label>
-              <div className="space-y-2">
-                {q.matchingPairs.map((pair, pi) => (
-                  <div key={pi} className="flex gap-2 items-center">
-                    <Inp
-                      value={pair.key}
-                      onChange={v => {
-                        const pairs = q.matchingPairs.map((p, i) => i === pi ? { ...p, key: v } : p);
-                        up({ matchingPairs: pairs });
-                      }}
-                      placeholder="Left column" className="flex-1"
-                    />
-                    <ArrowRight size={14} className="text-gray-300 shrink-0" />
-                    <Inp
-                      value={pair.value}
-                      onChange={v => {
-                        const pairs = q.matchingPairs.map((p, i) => i === pi ? { ...p, value: v } : p);
-                        up({ matchingPairs: pairs });
-                      }}
-                      placeholder="Right column" className="flex-1"
-                    />
-                    {q.matchingPairs.length > 1 && (
+            <div className="space-y-3">
+              <div>
+                <Label>Match Pairs (stem → correct option)</Label>
+                <p className="text-[11px] text-gray-500 mb-2">
+                  App shows each left stem with a dropdown of all right-side options.
+                </p>
+                <div className="space-y-2">
+                  {q.matchingPairs.map((pair, pi) => (
+                    <div key={pi} className="flex gap-2 items-center">
+                      <Inp
+                        value={pair.key}
+                        onChange={v => {
+                          const pairs = q.matchingPairs.map((p, i) => i === pi ? { ...p, key: v } : p);
+                          up({ matchingPairs: pairs });
+                        }}
+                        placeholder={`Stem ${pi + 1}`} className="flex-1"
+                      />
+                      <ArrowRight size={14} className="text-gray-300 shrink-0" />
+                      <Inp
+                        value={pair.value}
+                        onChange={v => {
+                          const pairs = q.matchingPairs.map((p, i) => i === pi ? { ...p, value: v } : p);
+                          up({ matchingPairs: pairs });
+                        }}
+                        placeholder={`Option ${pi + 1}`} className="flex-1"
+                      />
+                      {q.matchingPairs.length > 1 && (
+                        <button
+                          onClick={() => up({ matchingPairs: q.matchingPairs.filter((_, i) => i !== pi) })}
+                          className="text-red-400 hover:text-red-600"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    onClick={() => up({ matchingPairs: [...q.matchingPairs, { key: '', value: '' }] })}
+                    className="text-xs text-blue-500 hover:underline"
+                  >
+                    + Add Pair
+                  </button>
+                </div>
+              </div>
+              <div>
+                <Label>Extra distractors (optional)</Label>
+                <div className="space-y-2">
+                  {q.options.map((opt, oi) => (
+                    <div key={oi} className="flex gap-2 items-center">
+                      <Inp
+                        value={opt}
+                        onChange={v => {
+                          const opts = [...q.options];
+                          opts[oi] = v;
+                          up({ options: opts });
+                        }}
+                        placeholder={`Distractor ${oi + 1}`}
+                        className="flex-1"
+                      />
                       <button
-                        onClick={() => up({ matchingPairs: q.matchingPairs.filter((_, i) => i !== pi) })}
+                        onClick={() => up({ options: q.options.filter((_, i) => i !== oi) })}
                         className="text-red-400 hover:text-red-600"
                       >
                         <X size={13} />
                       </button>
-                    )}
-                  </div>
-                ))}
-                <button
-                  onClick={() => up({ matchingPairs: [...q.matchingPairs, { key: '', value: '' }] })}
-                  className="text-xs text-blue-500 hover:underline"
-                >
-                  + Add Pair
-                </button>
+                    </div>
+                  ))}
+                  <button
+                    onClick={() => up({ options: [...q.options, ''] })}
+                    className="text-xs text-blue-500 hover:underline"
+                  >
+                    + Add distractor
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1193,8 +1236,8 @@ export function TestBuilder() {
 
         if (q.type === 'Matching') {
           const pairs = q.matchingPairs.filter(p => p.key.trim() && p.value.trim());
-          if (pairs.length < 1) {
-            errors.push({ type: 'error', msg: `${qLbl} (Matching): Add at least one complete key→value pair.` });
+          if (pairs.length < 2) {
+            errors.push({ type: 'error', msg: `${qLbl} (Matching): Add at least 2 complete stem→option pairs.` });
           }
         }
 

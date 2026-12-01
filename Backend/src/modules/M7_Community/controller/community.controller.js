@@ -235,7 +235,13 @@ export const createComment = async (req, res) => {
       });
     }
 
-    emitCommentCreated(req.io, { comment: fullComment, topic_tag: post.topic_tag });
+    const commentCount = Number(post.comment_count) || 0;
+    emitCommentCreated(req.io, {
+      comment: fullComment,
+      topic_tag: post.topic_tag,
+      postId,
+      commentCount,
+    });
     try {
       if (body.parent_id && parentComment) {
         await handleReplyNotification(req.io, {
@@ -253,7 +259,11 @@ export const createComment = async (req, res) => {
     } catch (notificationErr) {
       console.error("Comment notification error:", notificationErr.message);
     }
-    return res.status(201).json({ success: true, data: fullComment });
+    return res.status(201).json({
+      success: true,
+      data: fullComment,
+      meta: { comment_count: commentCount },
+    });
   } catch (err) { return sendError(res, err); }
 };
 
@@ -313,7 +323,13 @@ export const deleteComment = async (req, res) => {
     const { commentId } = validateCommentId(req.params);
     const deleted = await CommentModel.softDeleteComment({ commentId, userId: req.user.id });
     if (!deleted) return res.status(404).json({ success: false, message: 'Comment not found or unauthorized' });
-    return res.json({ success: true, message: 'Comment deleted successfully' });
+    const post = await PostModel.getPostById(deleted.post_id);
+    const commentCount = Number(post?.comment_count) || 0;
+    return res.json({
+      success: true,
+      message: 'Comment deleted successfully',
+      meta: { comment_count: commentCount, post_id: deleted.post_id },
+    });
   } catch (err) { return sendError(res, err); }
 };
 

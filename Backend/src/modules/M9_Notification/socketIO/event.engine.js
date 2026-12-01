@@ -16,13 +16,14 @@ export const emitPostCreated = (io, post) => {
   emitToCommunity(io, post.topic_tag, "post_created", post);
 };
 export const emitPostLiked = (io, data) => {
-  emitToCommunity(io, data.topic_tag, "post_like_updated", data);
+  // Broadcast namespace-wide so All/General feed clients receive counter updates.
+  emitToAllCommunities(io, "post_like_updated", data);
 };
 export const emitCommentCreated = (io, data) => {
-  emitToCommunity(io, data.topic_tag, "comment_created", data);
+  emitToAllCommunities(io, "comment_created", data);
 };
 export const emitCommentLiked = (io, data) => {
-  emitToCommunity(io, data.topic_tag, "comment_like_updated", data);
+  emitToAllCommunities(io, "comment_like_updated", data);
 };
 // --- Moderation Events ---
 export const emitPostRemovedFromFeed = (io, postId) => {

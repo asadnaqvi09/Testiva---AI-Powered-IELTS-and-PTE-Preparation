@@ -51,4 +51,7 @@ export const upload = multer({
 export const fileUpload = multer({
   storage: storage,
   fileFilter: pdfFileFilter,
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+  },
 });

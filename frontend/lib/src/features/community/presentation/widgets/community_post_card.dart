@@ -26,6 +26,7 @@ class CommunityPostCard extends StatefulWidget {
 class _CommunityPostCardState extends State<CommunityPostCard> {
   late bool isLiked;
   late int likeCount;
+  late int commentCount;
   bool isBookmarked = false;
   bool _expanded = false;
   bool _busy = false;
@@ -44,16 +45,19 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
     super.initState();
     isLiked = widget.post.likedByMe;
     likeCount = widget.post.likes;
+    commentCount = widget.post.comments;
   }
 
   @override
   void didUpdateWidget(covariant CommunityPostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.post.likedByMe != widget.post.likedByMe ||
-        oldWidget.post.likes != widget.post.likes) {
+        oldWidget.post.likes != widget.post.likes ||
+        oldWidget.post.comments != widget.post.comments) {
       setState(() {
         isLiked = widget.post.likedByMe;
         likeCount = widget.post.likes;
+        commentCount = widget.post.comments;
       });
     }
   }
@@ -79,6 +83,8 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
   }
 
   Future<void> _toggleLike() async {
+    final previousLiked = isLiked;
+    final previousCount = likeCount;
     setState(() {
       if (isLiked) {
         isLiked = false;
@@ -88,32 +94,48 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
         likeCount++;
       }
     });
+    widget.onUpdated?.call(
+      widget.post.copyWith(likes: likeCount, likedByMe: isLiked),
+    );
 
     try {
       final response = await ApiService.post('/community/toggle-post-like/${widget.post.id}', {});
       if (response.statusCode != 200) {
-        _revertLike();
-      } else {
-        final body = jsonDecode(response.body);
-        if (body['success'] != true) {
-          _revertLike();
+        _revertLike(previousLiked, previousCount);
+        return;
+      }
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (body['success'] != true) {
+        _revertLike(previousLiked, previousCount);
+        return;
+      }
+      final data = body['data'];
+      if (data is Map) {
+        final serverCount = (data['like_count'] as num?)?.toInt();
+        final serverLiked = data['liked'] as bool?;
+        if (serverCount != null || serverLiked != null) {
+          setState(() {
+            if (serverCount != null) likeCount = serverCount;
+            if (serverLiked != null) isLiked = serverLiked;
+          });
+          widget.onUpdated?.call(
+            widget.post.copyWith(likes: likeCount, likedByMe: isLiked),
+          );
         }
       }
     } catch (_) {
-      _revertLike();
+      _revertLike(previousLiked, previousCount);
     }
   }
 
-  void _revertLike() {
+  void _revertLike(bool previousLiked, int previousCount) {
     setState(() {
-      if (isLiked) {
-        isLiked = false;
-        likeCount--;
-      } else {
-        isLiked = true;
-        likeCount++;
-      }
+      isLiked = previousLiked;
+      likeCount = previousCount;
     });
+    widget.onUpdated?.call(
+      widget.post.copyWith(likes: likeCount, likedByMe: isLiked),
+    );
   }
 
   void _onShare() async {
@@ -132,7 +154,15 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => CommentsBottomSheet(postId: widget.post.id, postTitle: widget.post.title),
+      builder: (context) => CommentsBottomSheet(
+        postId: widget.post.id,
+        postTitle: widget.post.title,
+        onCommentsChanged: (count) {
+          if (!mounted) return;
+          setState(() => commentCount = count);
+          widget.onUpdated?.call(widget.post.copyWith(comments: count));
+        },
+      ),
     );
   }
 
@@ -408,7 +438,7 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
   }
 
   Widget _commentPreviewRow() {
-    final count = widget.post.comments;
+    final count = commentCount;
     if (count <= 0) {
       return Text(
         'No comments yet',
@@ -620,7 +650,7 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
               const SizedBox(width: 18),
               _action(
                 Icons.chat_bubble_outline,
-                '${widget.post.comments}',
+                '$commentCount',
                 AppTheme.secondaryText(context),
                 _showComments,
               ),

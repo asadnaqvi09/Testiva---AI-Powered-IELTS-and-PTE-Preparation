@@ -108,8 +108,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
   void _handlePostLikeUpdated(dynamic data) {
     if (data is! Map) return;
     final postId = data['postId']?.toString();
-    final likeCount = data['likeCount'];
-    if (postId == null || likeCount is! int) return;
+    final likeCount = (data['likeCount'] as num?)?.toInt();
+    if (postId == null || likeCount == null) return;
     final index = _posts.indexWhere((p) => p.id == postId);
     if (index == -1) return;
     if (!mounted) return;
@@ -121,14 +121,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
   void _handleCommentCreated(dynamic data) {
     if (data is! Map) return;
     final comment = data['comment'];
-    if (comment is! Map) return;
-    final postId = comment['post_id']?.toString();
+    final postId = data['postId']?.toString() ??
+        (comment is Map ? comment['post_id']?.toString() : null);
     if (postId == null) return;
     final index = _posts.indexWhere((p) => p.id == postId);
     if (index == -1) return;
     if (!mounted) return;
+    final authoritative = (data['commentCount'] as num?)?.toInt();
     setState(() {
-      _posts[index] = _posts[index].copyWith(comments: _posts[index].comments + 1);
+      _posts[index] = _posts[index].copyWith(
+        comments: authoritative ?? (_posts[index].comments + 1),
+      );
     });
   }
 

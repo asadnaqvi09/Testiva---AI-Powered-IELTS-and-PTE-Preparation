@@ -195,19 +195,32 @@ class TestRuntimeParser {
 
         List<Map<String, String>> matchingKeys = [];
         if (kind == QuestionKind.matching) {
-          final ca = q['correct_answer'];
-          if (ca is List) {
-            for (final item in ca) {
-              if (item is Map) {
-                matchingKeys.add({
-                  'key': item['key']?.toString() ?? '',
-                  'value': item['value']?.toString() ?? '',
-                });
+          // Prefer public stems — never require correct_answer for UI.
+          final items = content['matching_items'];
+          if (items is List) {
+            for (final item in items) {
+              final stem = item?.toString().trim() ?? '';
+              if (stem.isNotEmpty) {
+                matchingKeys.add({'key': stem, 'value': ''});
               }
             }
           }
-          if (matchingKeys.isEmpty && options.isNotEmpty) {
-            matchingKeys = options.map((o) => {'key': o, 'value': ''}).toList();
+          // Admin preview / legacy payloads may still include correct_answer pairs.
+          if (matchingKeys.isEmpty) {
+            final ca = q['correct_answer'];
+            if (ca is List) {
+              for (final item in ca) {
+                if (item is Map) {
+                  final stem = item['key']?.toString().trim() ?? '';
+                  if (stem.isNotEmpty) {
+                    matchingKeys.add({
+                      'key': stem,
+                      'value': item['value']?.toString() ?? '',
+                    });
+                  }
+                }
+              }
+            }
           }
         }
 

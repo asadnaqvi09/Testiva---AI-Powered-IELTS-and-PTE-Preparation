@@ -8,11 +8,13 @@ import '../../../../../widgets/app_theme.dart';
 class CommentsBottomSheet extends StatefulWidget {
   final String postId;
   final String postTitle;
+  final ValueChanged<int>? onCommentsChanged;
 
   const CommentsBottomSheet({
     super.key,
     required this.postId,
     required this.postTitle,
+    this.onCommentsChanged,
   });
 
   @override
@@ -49,7 +51,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
     super.dispose();
   }
 
-  Future<void> _fetchComments() async {
+  Future<void> _fetchComments({bool notifyParent = false}) async {
     setState(() {
       _isLoading = true;
     });
@@ -62,12 +64,19 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
           setState(() {
             _comments = list.map((item) => CommentModel.fromJson(item as Map<String, dynamic>)).toList();
           });
+          if (notifyParent) {
+            widget.onCommentsChanged?.call(_countComments(_comments));
+          }
         }
       }
     } catch (_) {}
     setState(() {
       _isLoading = false;
     });
+  }
+
+  void _notifyCommentCount([int? count]) {
+    widget.onCommentsChanged?.call(count ?? _countComments(_comments));
   }
 
   Future<void> _postComment() async {
@@ -99,6 +108,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
         final moderation = decoded['moderation'];
         final data = decoded['data'];
+        final meta = decoded['meta'];
         final isFlagged = (data is Map && data['is_flagged'] == true) ||
             (moderation is Map && moderation['is_flagged'] == true);
 
@@ -116,7 +126,13 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
           );
           return;
         }
-        _fetchComments();
+        final metaCount = meta is Map
+            ? (meta['comment_count'] as num?)?.toInt()
+            : null;
+        if (metaCount != null) {
+          _notifyCommentCount(metaCount);
+        }
+        await _fetchComments(notifyParent: metaCount == null);
       }
     } catch (_) {}
   }
@@ -125,7 +141,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
     try {
       final response = await ApiService.post('/community/comments/$commentId/like', {});
       if (response.statusCode == 200) {
-        _fetchComments();
+        await _fetchComments();
       }
     } catch (_) {}
   }
@@ -215,7 +231,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                                   ),
                                 );
                               }
-                              _fetchComments();
+                              await _fetchComments();
                             } else {
                               setDialogState(() => saving = false);
                               if (mounted) {
@@ -299,7 +315,13 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
           await ApiService.delete('/community/comments/${comment.id}');
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode == 200 && body['success'] == true) {
-        _fetchComments();
+        final metaCount = body['meta'] is Map
+            ? (body['meta']['comment_count'] as num?)?.toInt()
+            : null;
+        if (metaCount != null) {
+          _notifyCommentCount(metaCount);
+        }
+        await _fetchComments(notifyParent: metaCount == null);
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

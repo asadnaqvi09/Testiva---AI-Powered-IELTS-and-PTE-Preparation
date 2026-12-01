@@ -48,8 +48,13 @@ const SectionBadge = ({ section }: { section: string }) => {
 };
 
 const formatFileSize = (bytes: number) => {
-  if (!bytes || bytes <= 0) return '0 KB';
-  return bytes > 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
 const generateLocalId = () => `f_${Date.now()}_${Math.random().toString(36).slice(2)}`;
@@ -312,7 +317,15 @@ export function Preparation() {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (files.length === 0) return;
-    const entries = files.map(file => ({ file, id: generateLocalId() }));
+    const validFiles = files.filter(file => {
+      if (file.size <= 0) {
+        toast.error(`${file.name} is empty (0 B) and was skipped.`);
+        return false;
+      }
+      return true;
+    });
+    if (validFiles.length === 0) return;
+    const entries = validFiles.map(file => ({ file, id: generateLocalId() }));
     setter(p => ({
       ...p,
       mediaFiles: [
@@ -334,6 +347,7 @@ export function Preparation() {
         const res = await uploadPrepPdf(file);
         const fileUrl = res.data?.file_url;
         if (!res.success || !fileUrl) throw new Error('Upload failed');
+        const uploadedBytes = Number(res.data.file_size) || file.size || 0;
         setter(p => ({
           ...p,
           mediaFiles: p.mediaFiles.map(m =>
@@ -342,7 +356,8 @@ export function Preparation() {
                   ...m,
                   url: fileUrl,
                   name: res.data.file_name || m.name,
-                  bytes: res.data.file_size || m.bytes,
+                  bytes: uploadedBytes,
+                  size: formatFileSize(uploadedBytes),
                   uploading: false,
                 }
               : m
@@ -369,7 +384,13 @@ export function Preparation() {
         summary: form.summary || undefined,
         status: form.status,
         parts: form.parts.map((p, i) => ({ part_title: p.title, part_content: p.content || 'Content pending...', order_index: i + 1 })),
-        media: form.mediaFiles.map(f => ({ file_url: f.url, file_name: f.name, file_size: f.bytes || 0 })),
+        media: form.mediaFiles
+          .filter(f => f.url && !f.uploading)
+          .map(f => ({
+            file_url: f.url,
+            file_name: f.name,
+            file_size: Math.max(1, Number(f.bytes) || 1),
+          })),
       };
       const res = await createPrepLesson(payload);
       if (res.success) {
@@ -421,7 +442,13 @@ export function Preparation() {
         summary: editForm.summary || undefined,
         status: editForm.status,
         parts: editForm.parts.map((p, i) => ({ part_title: p.title, part_content: p.content || 'Content pending...', order_index: i + 1 })),
-        media: editForm.mediaFiles.map(f => ({ file_url: f.url, file_name: f.name, file_size: f.bytes || 0 })),
+        media: editForm.mediaFiles
+          .filter(f => f.url && !f.uploading)
+          .map(f => ({
+            file_url: f.url,
+            file_name: f.name,
+            file_size: Math.max(1, Number(f.bytes) || 1),
+          })),
       };
       await updatePrepLesson(showEdit, payload);
       toast.success('Lesson updated!');

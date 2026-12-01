@@ -255,6 +255,35 @@ export async function getTestsByFilters(examTypes, allowedSections) {
 }
 
 function mapQuestionRow(row, includeCorrect) {
+  const rawContent =
+    row.content && typeof row.content === "object" && !Array.isArray(row.content)
+      ? { ...row.content }
+      : {};
+  let options = Array.isArray(row.options) ? [...row.options] : [];
+  const qt = String(row.question_type || "").toLowerCase();
+  const sub = String(row.sub_question_type || "").toLowerCase();
+  const isMatching = qt === "matching" || sub === "matching";
+  const correctAnswer = row.correct_answer;
+
+  // Public matching payload: stems + option bank must survive includeCorrect=false.
+  if (isMatching && Array.isArray(correctAnswer)) {
+    const pairs = correctAnswer.filter(
+      (p) => p && typeof p === "object" && (p.key || p.value),
+    );
+    if (!Array.isArray(rawContent.matching_items) || rawContent.matching_items.length === 0) {
+      rawContent.matching_items = pairs
+        .map((p) => String(p.key || "").trim())
+        .filter(Boolean);
+    }
+    if (options.length === 0) {
+      options = [
+        ...new Set(
+          pairs.map((p) => String(p.value || "").trim()).filter(Boolean),
+        ),
+      ];
+    }
+  }
+
   const q = {
     id: row.question_id,
     question_type: row.question_type,
@@ -262,8 +291,8 @@ function mapQuestionRow(row, includeCorrect) {
     passage_text: row.passage_text,
     question_text: row.question_text,
     word_limit_instruction: row.word_limit_instruction,
-    options: row.options,
-    content: row.content,
+    options,
+    content: rawContent,
     audio_url: row.audio_url,
     image_url: row.image_url,
     order_number: row.question_order,

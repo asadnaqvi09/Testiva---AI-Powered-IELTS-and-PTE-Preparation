@@ -47,9 +47,11 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
   int _sectionIndex = 0;
   bool _useSectionTimers = false;
   bool _isLoading = false;
+  bool _isSubmitting = false;
   late DateTime _startedAt;
   final TextEditingController _textController = TextEditingController();
   final AudioPlayer _audioPlayer = AudioPlayer();
+  StreamSubscription? _audioCompleteSub;
   String? _playingAudioUrl;
   bool _isAudioPlaying = false;
   bool _loadedFromCache = false;
@@ -65,7 +67,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
     final userId = UserNotifier.notifier.value['id']?.toString() ?? 'local';
     _draftKey = '${userId}_${widget.testId}';
     _fetchTestDetails();
-    _audioPlayer.onPlayerComplete.listen((_) {
+    _audioCompleteSub = _audioPlayer.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _isAudioPlaying = false);
     });
   }
@@ -315,6 +317,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
       unawaited(_submitTest());
       return;
     }
+    unawaited(_stopListeningAudio());
     final next = _sections[nextSectionIndex];
     setState(() {
       _sectionIndex = nextSectionIndex;
@@ -324,6 +327,25 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
     _syncTextController();
     _startTimer();
     _scheduleDraftSave();
+  }
+
+  Future<void> _stopListeningAudio() async {
+    try {
+      await _audioPlayer.stop();
+    } catch (_) {}
+    _playingAudioUrl = null;
+    if (mounted && _isAudioPlaying) {
+      setState(() => _isAudioPlaying = false);
+    } else {
+      _isAudioPlaying = false;
+    }
+  }
+
+  Future<void> _leaveTest() async {
+    if (_isSubmitting) return;
+    await _stopListeningAudio();
+    _countdownTimer?.cancel();
+    if (mounted) Navigator.pop(context);
   }
 
   RuntimeSectionInfo? get _currentSection {
@@ -357,6 +379,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
       final sec = _currentSection;
       if (sec == null) return;
       if (_currentIndex < sec.endIndex - 1) {
+        unawaited(_stopListeningAudio());
         setState(() => _currentIndex++);
         _syncTextController();
         _scheduleDraftSave();
@@ -370,6 +393,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
       return;
     }
     if (_currentIndex < _questions.length - 1) {
+      unawaited(_stopListeningAudio());
       setState(() => _currentIndex++);
       _syncTextController();
       _scheduleDraftSave();
@@ -380,6 +404,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
 
   void _goPrev() {
     if (!_canGoPrevInScope) return;
+    unawaited(_stopListeningAudio());
     setState(() => _currentIndex--);
     _syncTextController();
     _scheduleDraftSave();
@@ -446,9 +471,17 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _draftSaveTimer?.cancel();
+    unawaited(_audioCompleteSub?.cancel());
     unawaited(_persistDraft());
     _textController.dispose();
-    _audioPlayer.dispose();
+    unawaited(() async {
+      try {
+        await _audioPlayer.stop();
+      } catch (_) {}
+      try {
+        await _audioPlayer.dispose();
+      } catch (_) {}
+    }());
     super.dispose();
   }
 
@@ -469,6 +502,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
   int _wordCount(String text) => text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
 
   void _confirmSubmit() {
+    if (_isSubmitting) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -480,7 +514,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              _submitTest();
+              unawaited(_submitTest());
             },
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0066F5)),
             child: const Text('Submit', style: TextStyle(color: Colors.white)),
@@ -520,7 +554,15 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
   }
 
   Future<void> _submitTest() async {
-    setState(() => _isLoading = true);
+    if (_isSubmitting) return;
+    await _stopListeningAudio();
+    _countdownTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _isSubmitting = true;
+        _isLoading = true;
+      });
+    }
     try {
       final elapsed = DateTime.now().difference(_startedAt).inSeconds;
       final timeTaken = elapsed > 0 ? elapsed : 1;
@@ -596,7 +638,12 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
             ],
           ),
         );
-        if (mounted) setState(() => _isLoading = false);
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _isSubmitting = false;
+          });
+        }
         return;
       }
 
@@ -659,7 +706,12 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
         );
       }
     }
-    if (mounted) setState(() => _isLoading = false);
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+        _isSubmitting = false;
+      });
+    }
   }
 
   void _navigateToResults({
@@ -668,36 +720,36 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
     bool pending = false,
     bool isOfflineSaved = false,
   }) {
-    Navigator.push(
+    unawaited(_stopListeningAudio());
+    _countdownTimer?.cancel();
+    final testId = widget.testId;
+    final testTitle = widget.testTitle;
+    final duration = widget.totalDurationMinutes;
+    final draftKey = _draftKey;
+
+    Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (context) => TestResultsScreen(
           attemptId: attemptId.isNotEmpty ? attemptId : (localId ?? ''),
           initialPending: pending,
           isOfflineSaved: isOfflineSaved,
-          testTitle: widget.testTitle,
+          testTitle: testTitle,
           onRetake: () {
-            unawaited(LocalDb.instance.clearInProgressDraft(_draftKey));
-            setState(() {
-              _currentIndex = 0;
-              _sectionIndex = 0;
-              _attemptLocalId = const Uuid().v4();
-              _answers.clear();
-              _startedAt = DateTime.now();
-              if (_useSectionTimers && _sections.isNotEmpty) {
-                _remainingSeconds = _sections.first.timeLimitMinutes * 60;
-                _currentIndex = _sections.first.startIndex;
-              } else {
-                _remainingSeconds = widget.totalDurationMinutes * 60;
-              }
-            });
-            _syncTextController();
-            Navigator.pop(context);
-            _startTimer();
+            unawaited(LocalDb.instance.clearInProgressDraft(draftKey));
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => DynamicTestScreen(
+                  testId: testId,
+                  testTitle: testTitle,
+                  totalDurationMinutes: duration,
+                ),
+              ),
+            );
           },
           onAllTestsPressed: () {
-            Navigator.pop(context);
-            Navigator.push(
+            Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const AllTestsScreen()),
             );
@@ -746,14 +798,23 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
     final q = _current!;
     final nextColor = AppTheme.isDark(context) ? Colors.blueAccent : const Color(0xFF0066F5);
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_isSubmitting,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) {
+          unawaited(_stopListeningAudio());
+          return;
+        }
+        await _leaveTest();
+      },
+      child: Scaffold(
       backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         elevation: 0,
         backgroundColor: AppTheme.appBarBg(context),
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: AppTheme.iconColor(context)),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _isSubmitting ? null : () => unawaited(_leaveTest()),
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -772,13 +833,15 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
           if (q.hasPassage || q.hasImage)
             IconButton(
               icon: Icon(_isPassageExpanded ? Icons.expand_less : Icons.expand_more, color: AppTheme.iconColor(context)),
-              onPressed: () => setState(() => _isPassageExpanded = !_isPassageExpanded),
+              onPressed: _isSubmitting
+                  ? null
+                  : () => setState(() => _isPassageExpanded = !_isPassageExpanded),
             ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
+      body: Stack(
+        children: [
+          Column(
               children: [
                 if (_isOfflineMode || _loadedFromCache)
                   Container(
@@ -872,6 +935,67 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
                 _buildNavBar(context, nextColor),
               ],
             ),
+          if (_isSubmitting) _buildSubmittingOverlay(context),
+        ],
+      ),
+    ),
+    );
+  }
+
+  Widget _buildSubmittingOverlay(BuildContext context) {
+    return Positioned.fill(
+      child: AbsorbPointer(
+        child: ColoredBox(
+          color: Colors.black.withValues(alpha: 0.45),
+          child: Center(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 32),
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+              decoration: BoxDecoration(
+                color: AppTheme.cardBg(context),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.12),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Submitting your test…',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primaryText(context),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Scoring answers and preparing your results.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.35,
+                      color: AppTheme.secondaryText(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1044,11 +1168,29 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
       case QuestionKind.yesNoNg:
         return _pillRow(['Yes', 'No', 'Not Given']);
       case QuestionKind.matching:
-        final keys = q.matchingKeys.map((p) => p['key'] ?? '').where((k) => k.isNotEmpty).toList();
-        final opts = q.options.isNotEmpty ? q.options : q.matchingKeys.map((p) => p['value'] ?? '').where((v) => v.isNotEmpty).toList();
+        final keys = q.matchingKeys
+            .map((p) => p['key'] ?? '')
+            .where((k) => k.isNotEmpty)
+            .toList();
+        final opts = q.options
+            .map((o) => o.trim())
+            .where((o) => o.isNotEmpty)
+            .toList();
         final selected = Map<String, String>.from(_answers[_currentIndex] as Map? ?? {});
+        if (keys.isEmpty) {
+          return Text(
+            'Matching stems are missing for this question. Ask admin to re-publish the mock.',
+            style: TextStyle(color: AppTheme.secondaryText(context), fontSize: 13),
+          );
+        }
+        if (opts.isEmpty) {
+          return Text(
+            'Matching options are missing for this question. Ask admin to re-publish the mock.',
+            style: TextStyle(color: AppTheme.secondaryText(context), fontSize: 13),
+          );
+        }
         return MatchingEngineWidget(
-          questionsToMatch: keys.isNotEmpty ? keys : [q.text],
+          questionsToMatch: keys,
           availableOptions: opts,
           selectedAnswers: selected,
           onOptionChanged: (question, option) {

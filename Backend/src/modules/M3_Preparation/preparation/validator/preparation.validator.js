@@ -9,7 +9,7 @@ const partSchema = Joi.object({
 const mediaSchema = Joi.object({
     file_url: Joi.string().uri().required(),
     file_name: Joi.string().trim().max(255).required(),
-    file_size: Joi.number().integer().min(1).optional(),
+    file_size: Joi.number().integer().min(1).required(),
     file_type: Joi.string().valid('application/pdf').default('application/pdf').optional()
 });
 
