@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
-import { registerOtpTemplate } from './templates/registerOtp.js';
-import { resetOtpTemplate } from './templates/resetOtp.js';
+import { registerOtpTemplate } from './templates/registerOTP.js';
+import { resetOtpTemplate } from './templates/resetOTP.js';
 import { postFlaggedTemplate } from './templates/postFlagged.js';
 import { preferenceChangeRequestTemplate } from './templates/preferenceChangeRequest.js';
 
