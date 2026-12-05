@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/widgets/app_theme.dart';
 import 'widgets/header_section.dart';
 import 'widgets/progress_card.dart';
 import 'widgets/stats_row.dart';
@@ -20,26 +21,29 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 10),
-            HeaderSection(scaffoldKey: scaffoldKey),
-            const SizedBox(height: 20),
-            const ProgressCard(),
-            const SizedBox(height: 25),
-            const StatsRow(),
-            const SizedBox(height: 20),
-            QuickActionsGrid(onActionTap: onActionTap),
-            const SizedBox(height: 25),
-            AIRecommendationCard(onStartTap: onNavigateToPrep),
-            const SizedBox(height: 25),
-            const DailyTipsList(),
-            const SizedBox(height: 30),
-          ],
+    return ColoredBox(
+      color: AppTheme.scaffoldBg(context),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 10),
+              HeaderSection(scaffoldKey: scaffoldKey),
+              const SizedBox(height: 20),
+              const ProgressCard(),
+              const SizedBox(height: 25),
+              const StatsRow(),
+              const SizedBox(height: 20),
+              QuickActionsGrid(onActionTap: onActionTap),
+              const SizedBox(height: 25),
+              AIRecommendationCard(onStartTap: onNavigateToPrep),
+              const SizedBox(height: 25),
+              const DailyTipsList(),
+              const SizedBox(height: 30),
+            ],
+          ),
         ),
       ),
     );

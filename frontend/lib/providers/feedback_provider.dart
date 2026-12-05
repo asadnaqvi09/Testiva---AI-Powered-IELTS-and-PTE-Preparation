@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 class FeedbackProvider extends ChangeNotifier {
   final TextEditingController feedbackController = TextEditingController();
-  bool _isLoading = false;
+  final bool _isLoading = false;
 
   bool get isLoading => _isLoading;
 

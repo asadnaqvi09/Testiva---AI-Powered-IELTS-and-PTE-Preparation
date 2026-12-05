@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/user_notifier.dart';
+// ignore: unused_import
 import 'package:url_launcher/url_launcher.dart';
 import '../reading/widgets/collapsible_lesson_tile.dart';
 import '../widgets/prep_segmented_control.dart';
@@ -90,7 +91,7 @@ class _ListeningDetailsScreenState extends State<ListeningDetailsScreen> {
                     subtitle: subtitle,
                     tag: tag,
                     icon: icon,
-                    bgColor: baseColor.withOpacity(0.12),
+                    bgColor: baseColor.withValues(alpha: 0.12),
                     iconColor: baseColor,
                     tagColor: textTagColor,
                   ));
@@ -113,65 +114,20 @@ class _ListeningDetailsScreenState extends State<ListeningDetailsScreen> {
           }
         }
       }
-      _loadAbsoluteFallbackContent();
+      _showEmptyCmsState();
     } catch (e) {
       debugPrint(e.toString());
-      _loadAbsoluteFallbackContent();
+      _showEmptyCmsState();
     }
   }
 
-  void _loadAbsoluteFallbackContent() {
-    if (mounted) {
-      setState(() {
-        _liveSections = {
-          'Part 1: Listening Basics': [
-            LessonItem(
-                title: 'Format of the Test',
-                subtitle: 'IELTS Listening takes 30 minutes, with 4 sections and 40 questions. You hear monologues and conversations.',
-                tag: 'LESSON',
-                icon: Icons.layers,
-                bgColor: Colors.blue.withOpacity(0.1),
-                iconColor: Colors.blue,
-                tagColor: Colors.blue),
-            LessonItem(
-                title: 'Active Listening & Prediction',
-                subtitle: 'Before the recording starts, read the questions. Predict the type of word needed (e.g. noun, number, date).',
-                tag: 'TIP',
-                icon: Icons.lightbulb_outline,
-                bgColor: Colors.amber.withOpacity(0.1),
-                iconColor: Colors.amber,
-                tagColor: Colors.green),
-            LessonItem(
-                title: 'Spelling Rules',
-                subtitle: 'Spelling must be 100% correct. Watch out for double letters (e.g., accommodation, success).',
-                tag: 'LESSON',
-                icon: Icons.timer_outlined,
-                bgColor: Colors.blue.withOpacity(0.1),
-                iconColor: Colors.blue,
-                tagColor: Colors.blue),
-          ],
-          'Part 2: Academic Lectures': [
-            LessonItem(
-                title: 'Identifying Key Information',
-                subtitle: 'Speakers use signpost words (like "firstly", "in contrast", "another reason is") to transition. Use these to follow the lecture.',
-                tag: 'TIP',
-                icon: Icons.lightbulb_outline,
-                bgColor: Colors.amber.withOpacity(0.1),
-                iconColor: Colors.amber,
-                tagColor: Colors.green),
-            LessonItem(
-                title: 'Quick Practice Quiz',
-                subtitle: 'Listen for distractors: "We will meet at 6:00. Oh wait, let\'s make it 6:30 instead." (Correct Answer: 6:30)',
-                tag: 'QUIZ',
-                icon: Icons.track_changes,
-                bgColor: Colors.red.withOpacity(0.1),
-                iconColor: Colors.red,
-                tagColor: Colors.orange),
-          ]
-        };
-        _isLoading = false;
-      });
-    }
+  void _showEmptyCmsState() {
+    if (!mounted) return;
+    setState(() {
+      _liveSections = {};
+      _mediaItems = [];
+      _isLoading = false;
+    });
   }
 
   @override
@@ -221,7 +177,7 @@ class _ListeningDetailsScreenState extends State<ListeningDetailsScreen> {
                                 ),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Row(
+                              child: const Row(
                                 children: [
                                   Icon(Icons.headphones_outlined, size: 48, color: Colors.white),
                                   SizedBox(width: 20),
@@ -231,12 +187,19 @@ class _ListeningDetailsScreenState extends State<ListeningDetailsScreen> {
                                       children: [
                                         Text(
                                           'Listening Section',
-                                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+                                          style: TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
                                         ),
                                         SizedBox(height: 4),
                                         Text(
                                           'Master auditory comprehension and details prediction.',
-                                          style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.9)),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: Color(0xE6FFFFFF),
+                                          ),
                                         ),
                                       ],
                                     ),

@@ -9,6 +9,7 @@ import '../../core/services/user_notifier.dart';
 import '../../data/demo/demo_mock_catalog.dart';
 import '../../data/models/mock_test_model.dart';
 import '../../widgets/app_header.dart';
+import '../../widgets/app_status_view.dart';
 import '../../widgets/custom_drawer.dart';
 import 'test_overview_screen.dart';
 import 'widgets/mock_test_card.dart';
@@ -109,7 +110,8 @@ class _MocksScreenState extends State<MocksScreen> {
       if (examType == null) {
         setState(() {
           _mocks = [];
-          _errorMessage = 'This exam track is locked on your plan.';
+          _errorMessage = 'plan_locked';
+          _isLoading = false;
         });
         return;
       }
@@ -395,7 +397,10 @@ class _MocksScreenState extends State<MocksScreen> {
             ),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const AppStatusView.loading(
+                    title: 'Loading mocks…',
+                    message: 'Fetching the latest practice tests for you',
+                  )
                 : _errorMessage.isNotEmpty
                     ? _errorView()
                     : RefreshIndicator(
@@ -410,12 +415,7 @@ class _MocksScreenState extends State<MocksScreen> {
                               isLocked: locked,
                               onTap: () {
                                 if (locked) {
-                                  showModalBottomSheet(
-                                    context: context,
-                                    isScrollControlled: true,
-                                    backgroundColor: Colors.transparent,
-                                    builder: (_) => const PremiumModal(),
-                                  );
+                                  _showPlanLocked(context);
                                 } else {
                                   _openMock(_mocks[index]);
                                 }
@@ -430,25 +430,57 @@ class _MocksScreenState extends State<MocksScreen> {
     );
   }
 
-  Widget _errorView() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.cloud_off_outlined, color: Colors.grey.shade400, size: 48),
-            const SizedBox(height: 12),
-            Text(
-              _errorMessage,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: AppTheme.secondaryText(context)),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: _fetchMocks, child: const Text('Retry')),
-          ],
-        ),
+  void _showPlanLocked(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.dialogBg(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: AppStatusView.planLocked(
+              onAction: () {
+                Navigator.pop(sheetContext);
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => const PremiumModal(),
+                );
+              },
+              secondaryLabel: 'Not now',
+              onSecondary: () => Navigator.pop(sheetContext),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _errorView() {
+    if (_errorMessage == 'plan_locked') {
+      return AppStatusView.planLocked(
+        onAction: () {
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            builder: (_) => const PremiumModal(),
+          );
+        },
+        secondaryLabel: 'Refresh',
+        onSecondary: _fetchMocks,
+      );
+    }
+
+    return AppStatusView.error(
+      title: 'Unable to load mocks',
+      message: _errorMessage,
+      actionLabel: 'Retry',
+      onAction: _fetchMocks,
     );
   }
 }

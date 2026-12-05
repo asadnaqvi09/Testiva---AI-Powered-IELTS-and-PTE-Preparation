@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/fcm_token_service.dart';
 import 'package:frontend/core/services/user_notifier.dart';
+import 'package:frontend/core/services/user_profile_cache.dart';
 import 'package:frontend/providers/notification_provider.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/dashboard/dashboard_screen.dart';
@@ -32,6 +33,7 @@ class AuthNavigationHelper {
           ),
       'avatar_url': user['avatar_url'],
     };
+    unawaited(UserProfileCache.persistFromNotifier());
   }
 
   /// Refresh subscription / unlocked_exam from `GET /payments/me`.

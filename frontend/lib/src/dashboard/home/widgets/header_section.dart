@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/widgets/brand_mark.dart';
 import 'package:frontend/widgets/circle_icon_button.dart';
+import 'package:frontend/widgets/user_avatar.dart';
 import '../../../profile/profile_screen.dart';
 import '../../../../core/services/user_notifier.dart';
 import '../../../../providers/notification_provider.dart';
@@ -33,18 +34,6 @@ class _HeaderSectionState extends State<HeaderSection> {
     if (mounted) setState(() {});
   }
 
-  String _getInitials(String name) {
-    try {
-      List<String> parts = name.trim().split(' ');
-      if (parts.length > 1) {
-        return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-      } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-        return parts[0][0].toUpperCase();
-      }
-    } catch (_) {}
-    return 'U';
-  }
-
   void _openMenu() {
     final state = widget.scaffoldKey.currentState;
     if (state == null) return;
@@ -60,7 +49,6 @@ class _HeaderSectionState extends State<HeaderSection> {
     final userData = UserNotifier.notifier.value;
     final fullName = (userData['name'] ?? 'User').toString();
     final firstName = fullName.split(' ').first;
-    final initials = _getInitials(fullName);
     final isPremium = userData['isPremium'] == true ||
         (userData['subscription'] ?? '').toString().toLowerCase() == 'premium';
 
@@ -80,26 +68,14 @@ class _HeaderSectionState extends State<HeaderSection> {
             const Expanded(
               child: Center(child: BrandMark(markSize: 32, fontSize: 17)),
             ),
-            GestureDetector(
+            UserAvatar(
+              radius: 18,
               onTap: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const ProfileScreen()),
                 );
               },
-              child: CircleAvatar(
-                radius: 18,
-                backgroundColor: AppTheme.brandBlue,
-                child: Text(
-                  initials,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
             ),
           ],
         ),

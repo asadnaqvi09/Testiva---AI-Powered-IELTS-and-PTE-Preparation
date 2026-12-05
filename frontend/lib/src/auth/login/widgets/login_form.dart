@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:frontend/core/config/api_origin_resolver.dart';
 import 'package:frontend/core/config/app_config.dart';
 import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/core/utils/validators.dart';
@@ -43,6 +44,15 @@ class _LoginFormState extends State<LoginForm> {
     });
   }
 
+  bool _isConnectionFailure(Object e) {
+    final s = e.toString();
+    return s.contains('TimeoutException') ||
+        s.contains('SocketException') ||
+        s.contains('Failed host lookup') ||
+        s.contains('Connection refused') ||
+        s.contains('Network is unreachable');
+  }
+
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) {
       setState(() => _errorMessage = 'Please fill in all fields to continue.');
@@ -54,76 +64,36 @@ class _LoginFormState extends State<LoginForm> {
       _errorMessage = null;
     });
 
+    final emailStr = _email.text.trim().toLowerCase();
+    final passStr = _pass.text;
+
     try {
-      final emailStr = _email.text.trim().toLowerCase();
-      final passStr = _pass.text;
+      await _completeLogin(emailStr, passStr);
+    } catch (e) {
+      debugPrint('Login Error: $e  host=${AppConfig.apiOrigin}');
+      Object lastError = e;
 
-      final response = await ApiService.post('/auth/login', {
-        'email': emailStr,
-        'password': passStr,
-      });
-
-      if (mounted) {
-        if (response.statusCode == 200 || response.statusCode == 201) {
-          try {
-            final resData = ApiService.parseJsonObject(response.body);
-            final payload = ApiService.unwrapAuthPayload(resData);
-            await ApiService.persistAuthResponse(payload);
-
-            final user = ApiService.userFromAuthPayload(payload);
-            await ApiService.saveStudentCredentials(
-              email: emailStr,
-              password: passStr,
-              role: user['role']?.toString(),
-            );
-            if (user.isEmpty) {
-              user['email'] = emailStr;
-            }
-
-            if (!mounted) return;
-
-            await AuthNavigationHelper.navigateAfterAuth(
-              context,
-              user: user,
-              successMessage: 'Welcome back!',
-            );
-          } catch (parseErr) {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Login response error: $parseErr\n'
-                  'HTTP ${response.statusCode}  Host: ${AppConfig.apiOrigin}',
-                ),
-                duration: const Duration(seconds: 8),
-              ),
-            );
-          }
-        } else {
-          String message = 'Login failed (HTTP ${response.statusCode})';
-          try {
-            final errorData = jsonDecode(response.body);
-            final serverMsg = errorData is Map ? errorData['message'] : null;
-            if (serverMsg != null) {
-              message = '$serverMsg (HTTP ${response.statusCode})';
-            }
-          } catch (_) {}
-          setState(() => _errorMessage = message);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(message),
-              backgroundColor:
-                  response.statusCode == 409 ? Colors.orange : null,
-            ),
+      if (_isConnectionFailure(e)) {
+        debugPrint('[Testiva] Rediscovering API host after connection failure…');
+        await ApiOriginResolver.resolve(force: true);
+        debugPrint(
+          '[Testiva] API now ${AppConfig.apiBaseUrl} (${AppConfig.resolveSource})',
+        );
+        try {
+          await _completeLogin(emailStr, passStr);
+          return;
+        } catch (retryErr) {
+          debugPrint(
+            'Login retry Error: $retryErr  host=${AppConfig.apiOrigin}',
           );
+          lastError = retryErr;
         }
       }
-    } catch (e) {
-      print('Login Error: $e  host=${AppConfig.apiOrigin}');
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppConfig.formatConnectionError(e)),
+            content: Text(AppConfig.formatConnectionError(lastError)),
             duration: const Duration(seconds: 8),
           ),
         );
@@ -133,6 +103,69 @@ class _LoginFormState extends State<LoginForm> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _completeLogin(String emailStr, String passStr) async {
+    final response = await ApiService.post('/auth/login', {
+      'email': emailStr,
+      'password': passStr,
+    });
+
+    if (!mounted) return;
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      try {
+        final resData = ApiService.parseJsonObject(response.body);
+        final payload = ApiService.unwrapAuthPayload(resData);
+        await ApiService.persistAuthResponse(payload);
+
+        final user = ApiService.userFromAuthPayload(payload);
+        await ApiService.saveStudentCredentials(
+          email: emailStr,
+          password: passStr,
+          role: user['role']?.toString(),
+        );
+        if (user.isEmpty) {
+          user['email'] = emailStr;
+        }
+
+        if (!mounted) return;
+
+        await AuthNavigationHelper.navigateAfterAuth(
+          context,
+          user: user,
+          successMessage: 'Welcome back!',
+        );
+      } catch (parseErr) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Login response error: $parseErr\n'
+              'HTTP ${response.statusCode}  Host: ${AppConfig.apiOrigin}',
+            ),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
+      return;
+    }
+
+    String message = 'Login failed (HTTP ${response.statusCode})';
+    try {
+      final errorData = jsonDecode(response.body);
+      final serverMsg = errorData is Map ? errorData['message'] : null;
+      if (serverMsg != null) {
+        message = '$serverMsg (HTTP ${response.statusCode})';
+      }
+    } catch (_) {}
+    setState(() => _errorMessage = message);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: response.statusCode == 409 ? Colors.orange : null,
+      ),
+    );
   }
 
   @override

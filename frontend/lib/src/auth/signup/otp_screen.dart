@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -267,7 +269,7 @@ class _OtpScreenState extends State<OtpScreen> {
               decoration: BoxDecoration(
                 color: _isExpired
                     ? Colors.red[50]
-                    : AppColors.primary.withOpacity(0.1),
+                    : AppColors.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(

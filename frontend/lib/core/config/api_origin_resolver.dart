@@ -9,7 +9,9 @@ import 'package:http/http.dart' as http;
 import 'package:multicast_dns/multicast_dns.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Resolves the API origin: dart-define → cache → mDNS → emulator → default.
+/// Resolves the API origin automatically when the PC LAN IP changes.
+///
+/// Order: dart-define → cache → emulator → mDNS → LAN subnet probe → default.
 class ApiOriginResolver {
   ApiOriginResolver._();
 
@@ -19,17 +21,21 @@ class ApiOriginResolver {
     r'^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$',
   );
 
-  static Future<void> resolve() async {
+  /// [force] skips a warm cache hit and rediscovers (e.g. after login timeout
+  /// when Wi‑Fi / PC IP changed).
+  static Future<void> resolve({bool force = false}) async {
     if (AppConfig.hasDartDefine) {
       AppConfig.applyResolved(AppConfig.dartDefineApiBase, 'define');
       return;
     }
 
-    final cached = await _loadCachedBase();
-    if (cached != null && await pingHealth(cached)) {
-      AppConfig.applyResolved(cached, 'cache');
-      await persistCurrentBase();
-      return;
+    if (!force) {
+      final cached = await _loadCachedBase();
+      if (cached != null && await pingHealth(cached)) {
+        AppConfig.applyResolved(cached, 'cache');
+        await persistCurrentBase();
+        return;
+      }
     }
 
     if (kDebugMode && !kIsWeb && Platform.isAndroid) {
@@ -50,12 +56,22 @@ class ApiOriginResolver {
       return;
     }
 
+    final lanBase = await _probeLanSubnet(
+      preferFirst: force ? await _loadCachedBase() : null,
+    );
+    if (lanBase != null) {
+      AppConfig.applyResolved(lanBase, 'lan');
+      await persistCurrentBase();
+      return;
+    }
+
     if (await pingHealth(AppConfig.defaultLanApi)) {
       AppConfig.applyResolved(AppConfig.defaultLanApi, 'default');
       await persistCurrentBase();
       return;
     }
 
+    // Last resort for error messages only — do not persist a dead host.
     AppConfig.applyResolved(AppConfig.defaultLanApi, 'default');
   }
 
@@ -99,6 +115,98 @@ class ApiOriginResolver {
     }
   }
 
+  /// Finds the backend by probing the phone's Wi‑Fi /24 for `/api/v1/health`.
+  static Future<String?> _probeLanSubnet({String? preferFirst}) async {
+    if (kIsWeb) return null;
+
+    final selfIps = await _deviceLanIpv4s();
+    if (selfIps.isEmpty) {
+      debugPrint('[Testiva] LAN probe: no local IPv4 interfaces');
+      return null;
+    }
+
+    final hosts = <String>[];
+    final seen = <String>{};
+
+    void addHost(String host) {
+      if (!_isUsableIPv4(host)) return;
+      if (selfIps.contains(host)) return;
+      if (seen.add(host)) hosts.add(host);
+    }
+
+    if (preferFirst != null) {
+      try {
+        final uri = Uri.parse(preferFirst);
+        if (uri.host.isNotEmpty) addHost(uri.host);
+      } catch (_) {}
+    }
+
+    try {
+      final defaultHost = Uri.parse(AppConfig.defaultLanApi).host;
+      addHost(defaultHost);
+    } catch (_) {}
+
+    for (final ip in selfIps) {
+      final parts = ip.split('.');
+      if (parts.length != 4) continue;
+      final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
+      // Gateway / common DHCP range first, then the rest of the subnet.
+      for (final last in [1, 2, 100, 101, 150, 198, 200, 254]) {
+        addHost('$prefix.$last');
+      }
+      for (var i = 1; i <= 254; i++) {
+        addHost('$prefix.$i');
+      }
+    }
+
+    debugPrint(
+      '[Testiva] LAN probe: scanning ${hosts.length} hosts on '
+      '${selfIps.join(", ")} subnets',
+    );
+
+    const batchSize = 40;
+    const pingTimeout = Duration(milliseconds: 500);
+
+    for (var i = 0; i < hosts.length; i += batchSize) {
+      final end = i + batchSize > hosts.length ? hosts.length : i + batchSize;
+      final batch = hosts.sublist(i, end);
+      final futures = batch.map((host) async {
+        final base = AppConfig.normalizeApiBase('http://$host:5000');
+        final ok = await pingHealth(base, timeout: pingTimeout);
+        return ok ? base : null;
+      });
+      final results = await Future.wait(futures);
+      for (final hit in results) {
+        if (hit != null) {
+          debugPrint('[Testiva] LAN probe hit: $hit');
+          return hit;
+        }
+      }
+    }
+
+    debugPrint('[Testiva] LAN probe: no Testiva host found');
+    return null;
+  }
+
+  static Future<List<String>> _deviceLanIpv4s() async {
+    final found = <String>[];
+    try {
+      final interfaces = await NetworkInterface.list(
+        includeLinkLocal: false,
+        type: InternetAddressType.IPv4,
+      );
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address;
+          if (_isUsableIPv4(ip)) found.add(ip);
+        }
+      }
+    } catch (e) {
+      debugPrint('[Testiva] NetworkInterface.list failed: $e');
+    }
+    return found;
+  }
+
   static Future<String?> _lookupMdns() async {
     await MulticastLock.acquire();
     // Android rejects SO_REUSEPORT; force reusePort: false for bind.
@@ -132,7 +240,7 @@ class ApiOriginResolver {
                 ResourceRecordQuery.serverPointer(AppConfig.mdnsServiceType),
               )
               .timeout(
-                const Duration(seconds: 2),
+                const Duration(seconds: 4),
                 onTimeout: (sink) => sink.close(),
               )) {
         final base = await _resolveService(client, ptr.domainName);

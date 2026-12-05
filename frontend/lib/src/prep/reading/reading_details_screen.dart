@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/user_notifier.dart';
+// ignore: unused_import
 import 'package:url_launcher/url_launcher.dart';
 import 'widgets/reading_header.dart';
 import 'widgets/reading_ai_card.dart';
@@ -92,7 +93,7 @@ class _ReadingDetailsScreenState extends State<ReadingDetailsScreen> {
                     subtitle: subtitle,
                     tag: tag,
                     icon: icon,
-                    bgColor: baseColor.withOpacity(0.12),
+                    bgColor: baseColor.withValues(alpha: 0.12),
                     iconColor: baseColor,
                     tagColor: textTagColor,
                   ));
@@ -115,31 +116,20 @@ class _ReadingDetailsScreenState extends State<ReadingDetailsScreen> {
           }
         }
       }
-      _loadAbsoluteFallbackContent();
+      _showEmptyCmsState();
     } catch (e) {
       debugPrint(e.toString());
-      _loadAbsoluteFallbackContent();
+      _showEmptyCmsState();
     }
   }
 
-  void _loadAbsoluteFallbackContent() {
-    if (mounted) {
-      setState(() {
-        _liveSections = {
-          'Part 1: Introduction to Reading': [
-            LessonItem(title: 'Types of Reading Questions', subtitle: 'IELTS Reading includes MCQ, True/False/Not Given, Matching Headings, Summary Completion, and Short Answer questions.', tag: 'LESSON', icon: Icons.layers, bgColor: Colors.blue.withOpacity(0.1), iconColor: Colors.blue, tagColor: Colors.blue),
-            LessonItem(title: 'Skimming and Scanning', subtitle: 'Skimming means reading quickly for the main idea. Scanning means looking for specific information.', tag: 'TIP', icon: Icons.lightbulb_outline, bgColor: Colors.amber.withOpacity(0.1), iconColor: Colors.amber, tagColor: Colors.green),
-            LessonItem(title: 'Time Management', subtitle: 'You have 60 minutes for 40 questions. Allocate about 20 minutes per passage.', tag: 'LESSON', icon: Icons.timer_outlined, bgColor: Colors.blue.withOpacity(0.1), iconColor: Colors.blue, tagColor: Colors.blue),
-            LessonItem(title: 'Quick Quiz: Question Types', subtitle: 'Q: What should you do first? Answer: Skim first to understand the topic.', tag: 'QUIZ', icon: Icons.track_changes, bgColor: Colors.red.withOpacity(0.1), iconColor: Colors.red, tagColor: Colors.orange),
-          ],
-          'Part 2: Advanced Strategies': [
-            LessonItem(title: 'True/False/Not Given Mastery', subtitle: '"Not Given" means the passage neither confirms nor contradicts. Never assume – use evidence.', tag: 'LESSON', icon: Icons.assignment_turned_in_outlined, bgColor: Colors.blue.withOpacity(0.1), iconColor: Colors.blue, tagColor: Colors.blue),
-            LessonItem(title: 'Matching Headings Strategy', subtitle: 'Read the first and last sentence of each paragraph. Match that to a heading first.', tag: 'TIP', icon: Icons.lightbulb_outline, bgColor: Colors.amber.withOpacity(0.1), iconColor: Colors.amber, tagColor: Colors.green),
-          ]
-        };
-        _isLoading = false;
-      });
-    }
+  void _showEmptyCmsState() {
+    if (!mounted) return;
+    setState(() {
+      _liveSections = {};
+      _mediaItems = [];
+      _isLoading = false;
+    });
   }
 
   @override
@@ -193,12 +183,21 @@ class _ReadingDetailsScreenState extends State<ReadingDetailsScreen> {
                       if (_selectedTabIndex == 0) ...[
                         const ReadingAICard(),
                         const SizedBox(height: 25),
-                        ..._liveSections.entries.map((entry) {
-                          return CollapsibleLessonTile(
-                            title: entry.key,
-                            items: entry.value,
-                          );
-                        }),
+                        if (_liveSections.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 40),
+                            child: Text(
+                              'No lessons yet — add content in Admin Preparation.',
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        else
+                          ..._liveSections.entries.map((entry) {
+                            return CollapsibleLessonTile(
+                              title: entry.key,
+                              items: entry.value,
+                            );
+                          }),
                       ] else ...[
                         MediaTabContent(mediaItems: _mediaItems),
                       ],

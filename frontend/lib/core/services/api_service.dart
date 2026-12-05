@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:frontend/core/config/api_origin_resolver.dart';
 import 'package:frontend/core/config/app_config.dart';
+import 'package:frontend/core/services/user_notifier.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  /// Resolved at startup via [ApiOriginResolver] (dart-define / cache / mDNS / default).
+  /// Resolved at startup via [ApiOriginResolver] (define / cache / mDNS / LAN / default).
   static String get baseUrl => AppConfig.apiBaseUrl;
 
   static String get socketBaseUrl => AppConfig.apiOrigin;
@@ -47,8 +49,6 @@ class ApiService {
     return {};
   }
 
-  static const _savedEmailKey = 'saved_email';
-  static const _savedPasswordKey = 'saved_password';
 
   static const _blockedPrefillEmails = {
     'ragesr56@gmail.com',
@@ -109,6 +109,12 @@ class ApiService {
     await prefs.remove('refresh_token');
     await prefs.remove('token');
     await prefs.remove('user_data');
+    try {
+      // Avoid circular import issues at top-level in some analyzers —
+      // clear profile disk cache via dynamic import path below.
+      await prefs.remove('testiva_user_profile_cache_v1');
+    } catch (_) {}
+    UserNotifier.notifier.value = {};
   }
 
   static Future<void> clearToken() async {
@@ -331,7 +337,7 @@ class ApiService {
     try {
       return await _request('POST', endpoint, body: body);
     } catch (e) {
-      print('API Error [POST $endpoint]: $e');
+      debugPrint('API Error [POST $endpoint]: $e');
       rethrow;
     }
   }
@@ -340,7 +346,7 @@ class ApiService {
     try {
       return await _request('GET', endpoint);
     } catch (e) {
-      print('API Error [GET $endpoint]: $e');
+      debugPrint('API Error [GET $endpoint]: $e');
       rethrow;
     }
   }
@@ -352,7 +358,7 @@ class ApiService {
     try {
       return await _request('PUT', endpoint, body: body);
     } catch (e) {
-      print('API Error [PUT $endpoint]: $e');
+      debugPrint('API Error [PUT $endpoint]: $e');
       rethrow;
     }
   }
@@ -364,7 +370,7 @@ class ApiService {
     try {
       return await _request('PATCH', endpoint, body: body);
     } catch (e) {
-      print('API Error [PATCH $endpoint]: $e');
+      debugPrint('API Error [PATCH $endpoint]: $e');
       rethrow;
     }
   }
@@ -373,7 +379,7 @@ class ApiService {
     try {
       return await _request('DELETE', endpoint);
     } catch (e) {
-      print('API Error [DELETE $endpoint]: $e');
+      debugPrint('API Error [DELETE $endpoint]: $e');
       rethrow;
     }
   }
@@ -422,7 +428,7 @@ class ApiService {
       }
       return response;
     } catch (e) {
-      print('API Error [UPLOAD $endpoint]: $e');
+      debugPrint('API Error [UPLOAD $endpoint]: $e');
       rethrow;
     }
   }

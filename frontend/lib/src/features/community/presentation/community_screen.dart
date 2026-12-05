@@ -25,23 +25,101 @@ class CommunityScreen extends StatefulWidget {
 
 class _CommunityScreenState extends State<CommunityScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final ScrollController _scrollController = ScrollController();
+  final Map<String, GlobalKey> _postKeys = {};
   List<CommunityPostModel> _posts = [];
   bool _isLoading = false;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  int _page = 1;
   String _selectedFilter = 'All';
   int _onlineCount = 0;
+  String? _highlightPostId;
+  NotificationProvider? _notifProvider;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _loadData();
     _initSocket();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _notifProvider?.removeListener(_consumePendingPost);
+    _notifProvider = context.read<NotificationProvider>();
+    _notifProvider!.addListener(_consumePendingPost);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumePendingPost());
+  }
+
+  @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _notifProvider?.removeListener(_consumePendingPost);
     _detachSocketListeners();
     socketService.removeConnectListener(_attachSocketListeners);
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _loadingMore || !_hasMore) return;
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 240) {
+      _fetchPosts(loadMore: true);
+    }
+  }
+
+  Future<void> _consumePendingPost() async {
+    final postId = _notifProvider?.pendingPostId?.trim();
+    if (postId == null || postId.isEmpty) return;
+    _notifProvider?.clearPendingPostId();
+    await _openDeepLinkedPost(postId);
+  }
+
+  Future<void> _openDeepLinkedPost(String postId) async {
+    setState(() => _highlightPostId = postId);
+
+    var index = _posts.indexWhere((p) => p.id == postId);
+    if (index == -1) {
+      try {
+        final response = await ApiService.get('/community/get-post/$postId');
+        if (response.statusCode == 200) {
+          final body = jsonDecode(response.body);
+          if (body['success'] == true && body['data'] is Map) {
+            final post = CommunityPostModel.fromJson(
+              Map<String, dynamic>.from(body['data'] as Map),
+            );
+            if (!_isToeflContent(post.tag, post.title, post.content) &&
+                mounted) {
+              setState(() {
+                _posts.removeWhere((p) => p.id == post.id);
+                _posts = [post, ..._posts];
+              });
+              index = 0;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[Community] deep-link fetch failed: $e');
+      }
+    }
+
+    if (!mounted || index < 0) return;
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    if (!mounted) return;
+    final key = _postKeys.putIfAbsent(postId, GlobalKey.new);
+    final ctx = key.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 350),
+        alignment: 0.1,
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   Future<void> _initSocket() async {
@@ -176,35 +254,71 @@ class _CommunityScreenState extends State<CommunityScreen> {
     } catch (_) {}
   }
 
-  Future<void> _fetchPosts() async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _fetchPosts({bool loadMore = false}) async {
+    if (loadMore) {
+      if (_loadingMore || !_hasMore) return;
+      setState(() => _loadingMore = true);
+    } else {
+      setState(() {
+        _isLoading = true;
+        _page = 1;
+        _hasMore = true;
+      });
+    }
+
+    final nextPage = loadMore ? _page + 1 : 1;
     try {
-      final endpoint = (_selectedFilter == 'All' ||
-              _selectedFilter == 'Popular' ||
-              _selectedFilter == 'Recent')
-          ? '/community/get-posts'
-          : '/community/get-posts?topic_tag=$_selectedFilter';
+      final params = <String>['page=$nextPage'];
+      if (_selectedFilter != 'All' &&
+          _selectedFilter != 'Popular' &&
+          _selectedFilter != 'Recent') {
+        params.add('topic_tag=$_selectedFilter');
+      }
+      final endpoint = '/community/get-posts?${params.join('&')}';
       final response = await ApiService.get(endpoint);
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body);
         if (body['success'] == true) {
-          final List list = body['data'] as List;
+          final List list = body['data'] as List? ?? [];
+          final parsed = list
+              .map((item) =>
+                  CommunityPostModel.fromJson(item as Map<String, dynamic>))
+              .where((p) => !_isToeflContent(p.tag, p.title, p.content))
+              .toList();
+
+          final meta = body['meta'];
+          final totalPages = meta is Map
+              ? (meta['total_pages'] as num?)?.toInt() ?? nextPage
+              : nextPage;
+          final hasMore = meta is Map
+              ? nextPage < totalPages
+              : parsed.length >= 10;
+
           setState(() {
-            _posts = list
-                .map((item) => CommunityPostModel.fromJson(item as Map<String, dynamic>))
-                .where((p) => !_isToeflContent(p.tag, p.title, p.content))
-                .toList();
+            if (loadMore) {
+              final existing = _posts.map((p) => p.id).toSet();
+              _posts = [
+                ..._posts,
+                ...parsed.where((p) => !existing.contains(p.id)),
+              ];
+            } else {
+              _posts = parsed;
+            }
             if (_selectedFilter == 'Popular') {
               _posts.sort((a, b) => b.likes.compareTo(a.likes));
+            } else if (_selectedFilter == 'Recent') {
+              _posts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
             }
+            _page = nextPage;
+            _hasMore = hasMore;
           });
         }
       }
     } catch (_) {}
+    if (!mounted) return;
     setState(() {
       _isLoading = false;
+      _loadingMore = false;
     });
   }
 
@@ -645,26 +759,63 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           ),
                         )
                       : ListView.builder(
+                          controller: _scrollController,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: _posts.length,
+                          itemCount: _posts.length + (_hasMore ? 1 : 0),
                           physics: const BouncingScrollPhysics(),
                           itemBuilder: (context, index) {
+                            if (index >= _posts.length) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 20),
+                                child: Center(
+                                  child: _loadingMore
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              );
+                            }
                             final post = _posts[index];
-                            return CommunityPostCard(
-                              key: ValueKey(post.id),
-                              post: post,
-                              onDeleted: () {
-                                setState(() {
-                                  _posts = _posts.where((p) => p.id != post.id).toList();
-                                });
-                              },
-                              onUpdated: (updated) {
-                                setState(() {
-                                  _posts = _posts
-                                      .map((p) => p.id == updated.id ? updated : p)
-                                      .toList();
-                                });
-                              },
+                            final postKey =
+                                _postKeys.putIfAbsent(post.id, GlobalKey.new);
+                            final highlighted = _highlightPostId == post.id;
+                            return Container(
+                              key: postKey,
+                              margin: const EdgeInsets.only(bottom: 4),
+                              decoration: highlighted
+                                  ? BoxDecoration(
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: AppColors.primary
+                                            .withValues(alpha: 0.55),
+                                        width: 1.5,
+                                      ),
+                                    )
+                                  : null,
+                              child: CommunityPostCard(
+                                key: ValueKey(post.id),
+                                post: post,
+                                onDeleted: () {
+                                  setState(() {
+                                    _posts = _posts
+                                        .where((p) => p.id != post.id)
+                                        .toList();
+                                  });
+                                },
+                                onUpdated: (updated) {
+                                  setState(() {
+                                    _posts = _posts
+                                        .map((p) =>
+                                            p.id == updated.id ? updated : p)
+                                        .toList();
+                                  });
+                                },
+                              ),
                             );
                           },
                         ),

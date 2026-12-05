@@ -55,7 +55,7 @@ class _CollapsibleLessonTileState extends State<CollapsibleLessonTile> {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
-        _isExpanded ? "Collapse" : "Media",
+        _isExpanded ? 'Collapse' : 'Media',
         style: const TextStyle(
           color: Colors.blue,
           fontSize: 12,

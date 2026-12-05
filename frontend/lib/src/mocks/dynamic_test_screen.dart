@@ -754,6 +754,12 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
               MaterialPageRoute(builder: (_) => const AllTestsScreen()),
             );
           },
+          onHomePressed: () {
+            Navigator.of(context).pushNamedAndRemoveUntil(
+              '/home',
+              (route) => false,
+            );
+          },
         ),
       ),
     );

@@ -61,7 +61,7 @@ class _ProgressGraphState extends State<ProgressGraph> {
       }
       _loadOriginalFallbackSpots();
     } catch (e) {
-      debugPrint("Graph server retrieval error: ${e.toString()}");
+      debugPrint('Graph server retrieval error: ${e.toString()}');
       _loadOriginalFallbackSpots();
     }
   }
@@ -231,8 +231,8 @@ class _ProgressGraphState extends State<ProgressGraph> {
                       show: true,
                       gradient: LinearGradient(
                         colors: [
-                          const Color(0xFF007BFF).withOpacity(0.2),
-                          const Color(0xFF007BFF).withOpacity(0.0),
+                          const Color(0xFF007BFF).withValues(alpha: 0.2),
+                          const Color(0xFF007BFF).withValues(alpha: 0.0),
                         ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,

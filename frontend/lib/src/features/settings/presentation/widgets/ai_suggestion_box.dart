@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/widgets/app_theme.dart';
 import '../../../../../../core/constants/app_colors.dart';
 
 class AiSuggestionBox extends StatelessWidget {
@@ -8,7 +9,7 @@ class AiSuggestionBox extends StatelessWidget {
   const AiSuggestionBox({
     super.key,
     required this.suggestionText,
-    required this.onUseSuggestion
+    required this.onUseSuggestion,
   });
 
   @override
@@ -16,9 +17,9 @@ class AiSuggestionBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFFE3F2FD).withOpacity(0.5),
+        color: AppTheme.tipBg(context),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.blue.shade100),
+        border: Border.all(color: AppTheme.borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -30,9 +31,9 @@ class AiSuggestionBox extends StatelessWidget {
               Text(
                 'AI PRE-FILL SUGGESTION',
                 style: TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
                 ),
               ),
             ],
@@ -40,10 +41,10 @@ class AiSuggestionBox extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             '"$suggestionText"',
-            style: const TextStyle(
-                fontSize: 13,
-                color: Colors.black87,
-                fontStyle: FontStyle.italic
+            style: TextStyle(
+              fontSize: 13,
+              color: AppTheme.primaryText(context),
+              fontStyle: FontStyle.italic,
             ),
           ),
           const SizedBox(height: 10),
@@ -52,12 +53,17 @@ class AiSuggestionBox extends StatelessWidget {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 15),
               elevation: 0,
             ),
-            child: const Text('Use This Suggestion', style: TextStyle(fontSize: 12)),
-          )
+            child: const Text(
+              'Use This Suggestion',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
         ],
       ),
     );

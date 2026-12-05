@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/app_colors.dart';
+import 'package:frontend/widgets/app_theme.dart';
 
 class DemoCredentials extends StatelessWidget {
   final bool expanded;
@@ -129,19 +130,19 @@ class _DemoRow extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.primaryText(context),
                   ),
                 ),
                 Text(
                   value,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12,
-                    color: Color(0xFF334155),
+                    color: AppTheme.secondaryText(context),
                   ),
                 ),
               ],

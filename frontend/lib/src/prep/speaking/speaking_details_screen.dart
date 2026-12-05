@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/user_notifier.dart';
+// ignore: unused_import
 import 'package:url_launcher/url_launcher.dart';
 import '../reading/widgets/collapsible_lesson_tile.dart';
 import '../widgets/prep_segmented_control.dart';
@@ -90,7 +91,7 @@ class _SpeakingDetailsScreenState extends State<SpeakingDetailsScreen> {
                     subtitle: subtitle,
                     tag: tag,
                     icon: icon,
-                    bgColor: baseColor.withOpacity(0.12),
+                    bgColor: baseColor.withValues(alpha: 0.12),
                     iconColor: baseColor,
                     tagColor: textTagColor,
                   ));
@@ -113,65 +114,20 @@ class _SpeakingDetailsScreenState extends State<SpeakingDetailsScreen> {
           }
         }
       }
-      _loadAbsoluteFallbackContent();
+      _showEmptyCmsState();
     } catch (e) {
       debugPrint(e.toString());
-      _loadAbsoluteFallbackContent();
+      _showEmptyCmsState();
     }
   }
 
-  void _loadAbsoluteFallbackContent() {
-    if (mounted) {
-      setState(() {
-        _liveSections = {
-          'Part 1: Intro & Interview': [
-            LessonItem(
-                title: 'Test Structure',
-                subtitle: 'The speaking test is a face-to-face interview of 11-14 minutes divided into 3 parts.',
-                tag: 'LESSON',
-                icon: Icons.layers,
-                bgColor: Colors.blue.withOpacity(0.1),
-                iconColor: Colors.blue,
-                tagColor: Colors.blue),
-            LessonItem(
-                title: 'Fluency over Grammar',
-                subtitle: 'Keep talking even if you make grammatical errors. Fluency carries 25% of the overall band score.',
-                tag: 'TIP',
-                icon: Icons.lightbulb_outline,
-                bgColor: Colors.amber.withOpacity(0.1),
-                iconColor: Colors.amber,
-                tagColor: Colors.green),
-          ],
-          'Part 2: Individual Long Turn (Cue Card)': [
-            LessonItem(
-                title: 'Structuring your 2-minute talk',
-                subtitle: 'Use the 1 minute preparation time to make a quick mind map. Cover who, what, when, where, and why.',
-                tag: 'LESSON',
-                icon: Icons.assignment_outlined,
-                bgColor: Colors.blue.withOpacity(0.1),
-                iconColor: Colors.blue,
-                tagColor: Colors.blue),
-            LessonItem(
-                title: 'Filler Avoidance Strategy',
-                subtitle: 'Record yourself describing a topic. Try replacing filler words ("uhm", "like", "you know") with comfortable pauses.',
-                tag: 'TIP',
-                icon: Icons.lightbulb_outline,
-                bgColor: Colors.amber.withOpacity(0.1),
-                iconColor: Colors.amber,
-                tagColor: Colors.green),
-            LessonItem(
-                title: 'Cue Card Quiz',
-                subtitle: 'Describe a historical building you visited. (Aim to speak continuously for at least 1.5 minutes)',
-                tag: 'QUIZ',
-                icon: Icons.record_voice_over,
-                bgColor: Colors.red.withOpacity(0.1),
-                iconColor: Colors.red,
-                tagColor: Colors.orange),
-          ]
-        };
-        _isLoading = false;
-      });
-    }
+  void _showEmptyCmsState() {
+    if (!mounted) return;
+    setState(() {
+      _liveSections = {};
+      _mediaItems = [];
+      _isLoading = false;
+    });
   }
 
   @override
@@ -221,7 +177,7 @@ class _SpeakingDetailsScreenState extends State<SpeakingDetailsScreen> {
                                 ),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Row(
+                              child: const Row(
                                 children: [
                                   Icon(Icons.mic_none, size: 48, color: Colors.white),
                                   SizedBox(width: 20),
@@ -231,12 +187,19 @@ class _SpeakingDetailsScreenState extends State<SpeakingDetailsScreen> {
                                       children: [
                                         Text(
                                           'Speaking Section',
-                                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+                                          style: TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
                                         ),
                                         SizedBox(height: 4),
                                         Text(
                                           'Perfect your speech delivery, vocabulary, and cohesion.',
-                                          style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.9)),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: Color(0xE6FFFFFF),
+                                          ),
                                         ),
                                       ],
                                     ),

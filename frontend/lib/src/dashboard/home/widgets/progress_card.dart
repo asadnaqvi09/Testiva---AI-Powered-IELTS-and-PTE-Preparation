@@ -154,7 +154,7 @@ class _ProgressCardState extends State<ProgressCard> {
                     child: CircularProgressIndicator(
                       value: _isLoading ? null : _overallProgress,
                       strokeWidth: 8,
-                      backgroundColor: const Color(0xFFE2E8F0),
+                      backgroundColor: AppTheme.borderColor(context),
                       color: AppTheme.brandBlue,
                     ),
                   ),

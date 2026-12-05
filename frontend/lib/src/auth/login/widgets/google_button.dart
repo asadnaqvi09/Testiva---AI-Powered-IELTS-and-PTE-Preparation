@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/widgets/app_theme.dart';
 
 class GoogleButton extends StatelessWidget {
   final VoidCallback onTap;
@@ -14,26 +15,20 @@ class GoogleButton extends StatelessWidget {
         height: 56,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.cardBg(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: AppTheme.borderColor(context)),
+          boxShadow: AppTheme.cardShadow(context),
         ),
         child: Image.asset(
           'assets/icons/continue_with_google.png',
           height: 24,
           fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) => const Row(
+          errorBuilder: (context, error, stackTrace) => Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.g_mobiledata, color: Colors.blue, size: 28),
-              SizedBox(width: 8),
+              const Icon(Icons.g_mobiledata, color: Colors.blue, size: 28),
+              const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   'Continue with Google',
@@ -42,7 +37,7 @@ class GoogleButton extends StatelessWidget {
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w600,
                     fontSize: 15,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.primaryText(context),
                   ),
                 ),
               ),

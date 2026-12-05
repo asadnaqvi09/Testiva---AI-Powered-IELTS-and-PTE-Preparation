@@ -235,11 +235,15 @@ class NotificationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearPendingNavigation() {
+  void clearPendingNavigation({bool keepPostId = false}) {
     pendingDashboardTab = null;
-    pendingPostId = null;
     pendingOpenAllTests = false;
     pendingAttemptId = null;
+    if (!keepPostId) pendingPostId = null;
+  }
+
+  void clearPendingPostId() {
+    pendingPostId = null;
   }
 
   void reset() {

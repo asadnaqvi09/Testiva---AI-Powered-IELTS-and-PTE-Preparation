@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -5,11 +6,15 @@ import 'package:frontend/core/config/api_origin_resolver.dart';
 import 'package:frontend/core/config/app_config.dart';
 import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/core/database/local_db.dart';
+import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/auth_gate.dart';
 import 'package:frontend/core/services/connectivity_service.dart';
 import 'package:frontend/core/services/fcm_token_service.dart';
 import 'package:frontend/core/services/offline_sync_service.dart';
+import 'package:frontend/core/services/user_profile_cache.dart';
+import 'package:frontend/core/services/user_notifier.dart';
 import 'package:frontend/providers/theme_provider.dart';
+import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/providers/feedback_provider.dart';
 import 'package:frontend/providers/notification_provider.dart';
 import 'package:frontend/src/onboarding/onboarding_screen.dart';
@@ -18,7 +23,6 @@ import 'package:frontend/src/profile/profile_screen.dart';
 import 'package:frontend/src/profile/all_tests_screen.dart';
 import 'package:frontend/src/features/settings/presentation/feedback_screen.dart';
 import 'package:frontend/src/prep/prep_screen.dart';
-import 'package:frontend/src/mocks/mocks_screen.dart';
 import 'package:frontend/src/auth/signup/email_verified_screen.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/features/notifications/presentation/notifications_screen.dart';
@@ -29,6 +33,18 @@ void main() async {
   await LocalDb.instance.database;
   await OfflineSyncService.instance.initialize();
   await ApiOriginResolver.resolve();
+
+  // Debug / hot-restart: do not auto-restore the previous JWT session so
+  // login is always required while developing. Release builds keep session.
+  if (kDebugMode) {
+    await ApiService.clearAuthSession();
+    await UserProfileCache.clear();
+    UserNotifier.notifier.value = {};
+    debugPrint('[Testiva] debug session cleared — login required');
+  } else {
+    await UserProfileCache.hydrateNotifier();
+  }
+
   debugPrint(
     '[Testiva] API ${AppConfig.apiBaseUrl} (${AppConfig.resolveSource})',
   );
@@ -74,10 +90,29 @@ class TestivaApp extends StatelessWidget {
             ),
             scaffoldBackgroundColor: AppColors.scaffoldBackground,
             cardColor: AppColors.cardLight,
+            dividerColor: const Color(0xFFE2E8F0),
+            dialogTheme: const DialogThemeData(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+            ),
+            bottomSheetTheme: const BottomSheetThemeData(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+            ),
             appBarTheme: const AppBarTheme(
               backgroundColor: Colors.white,
+              foregroundColor: Color(0xFF0F172A),
               elevation: 0,
+              scrolledUnderElevation: 0,
               iconTheme: IconThemeData(color: Colors.black87),
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: Colors.grey.shade100,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
             ),
             textTheme: ThemeData.light(
               useMaterial3: true,
@@ -87,19 +122,80 @@ class TestivaApp extends StatelessWidget {
             useMaterial3: true,
             brightness: Brightness.dark,
             fontFamily: 'Inter',
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: AppColors.primary,
-              brightness: Brightness.dark,
+            colorScheme: const ColorScheme.dark(
+              primary: AppColors.primary,
+              secondary: AppColors.primary,
+              surface: Color(0xFF161A22),
+              onPrimary: Colors.white,
+              onSecondary: Colors.white,
+              onSurface: Color(0xFFF8FAFC),
+              error: Color(0xFFF87171),
+              onError: Colors.white,
             ),
-            cardColor: AppColors.cardDark,
+            scaffoldBackgroundColor: const Color(0xFF0B0D12),
+            cardColor: const Color(0xFF161A22),
+            canvasColor: const Color(0xFF0B0D12),
+            dividerColor: const Color(0xFF2A3140),
+            dialogTheme: const DialogThemeData(
+              backgroundColor: Color(0xFF161A22),
+              surfaceTintColor: Colors.transparent,
+            ),
+            bottomSheetTheme: const BottomSheetThemeData(
+              backgroundColor: Color(0xFF161A22),
+              surfaceTintColor: Colors.transparent,
+            ),
             appBarTheme: const AppBarTheme(
-              backgroundColor: Color(0xFF1E1E1E),
+              backgroundColor: Color(0xFF161A22),
+              foregroundColor: Color(0xFFF8FAFC),
               elevation: 0,
-              iconTheme: IconThemeData(color: Colors.white),
+              scrolledUnderElevation: 0,
+              iconTheme: IconThemeData(color: Color(0xFFF8FAFC)),
+              titleTextStyle: TextStyle(
+                fontFamily: 'Inter',
+                color: Color(0xFFF8FAFC),
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-            textTheme: ThemeData.dark(
-              useMaterial3: true,
-            ).textTheme.apply(fontFamily: 'Inter'),
+            listTileTheme: const ListTileThemeData(
+              iconColor: Color(0xFFCBD5E1),
+              textColor: Color(0xFFF8FAFC),
+            ),
+            switchTheme: SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.white;
+                }
+                return const Color(0xFF94A3B8);
+              }),
+              trackColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return AppTheme.brandBlue;
+                }
+                return const Color(0xFF3A3A3A);
+              }),
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: const Color(0xFF1E2430),
+              hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+              labelStyle: const TextStyle(color: Color(0xFFB6C2D2)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            snackBarTheme: const SnackBarThemeData(
+              backgroundColor: Color(0xFF1E2430),
+              contentTextStyle: TextStyle(color: Color(0xFFF8FAFC)),
+            ),
+            textTheme: ThemeData.dark(useMaterial3: true).textTheme.apply(
+              fontFamily: 'Inter',
+              bodyColor: const Color(0xFFF8FAFC),
+              displayColor: const Color(0xFFF8FAFC),
+            ),
+            iconTheme: const IconThemeData(color: Color(0xFFE2E8F0)),
+            primaryIconTheme: const IconThemeData(color: Color(0xFFF8FAFC)),
           ),
           themeMode: themeProvider.isDarkMode
               ? ThemeMode.dark

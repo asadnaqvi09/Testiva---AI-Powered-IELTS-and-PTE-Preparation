@@ -86,14 +86,12 @@ class MediaTabContent extends StatelessWidget {
             final isStrategy = fileName.toLowerCase().contains('strategy') || fileName.toLowerCase().contains('guide');
             final tagText = isStrategy ? 'Strategy' : 'Practice';
             
-            // Format file size from backend if available, otherwise mock
             final rawSize = media['file_size'];
-            String sizeStr = '2.4 MB'; // default mock
-            if (rawSize != null && rawSize is num) {
-               // Assuming bytes
-               sizeStr = '${(rawSize / (1024 * 1024)).toStringAsFixed(1)} MB';
-            } else if (rawSize != null && rawSize is String) {
-               sizeStr = rawSize;
+            String? sizeStr;
+            if (rawSize is num && rawSize > 0) {
+              sizeStr = '${(rawSize / (1024 * 1024)).toStringAsFixed(1)} MB';
+            } else if (rawSize is String && rawSize.trim().isNotEmpty) {
+              sizeStr = rawSize;
             }
 
             return Container(
@@ -112,7 +110,7 @@ class MediaTabContent extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.red.withOpacity(0.1),
+                            color: Colors.red.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(Icons.picture_as_pdf, color: Colors.red, size: 24),
@@ -138,7 +136,7 @@ class MediaTabContent extends StatelessWidget {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Colors.red.withOpacity(0.1),
+                                      color: Colors.red.withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: const Text('PDF', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
@@ -147,13 +145,21 @@ class MediaTabContent extends StatelessWidget {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Colors.grey.withOpacity(0.1),
+                                      color: Colors.grey.withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(tagText, style: TextStyle(color: isDark ? Colors.grey[300] : Colors.grey[700], fontSize: 10, fontWeight: FontWeight.w600)),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(sizeStr, style: TextStyle(color: AppTheme.secondaryText(context), fontSize: 11)),
+                                  if (sizeStr != null) ...[
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      sizeStr,
+                                      style: TextStyle(
+                                        color: AppTheme.secondaryText(context),
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                               const SizedBox(height: 8),

@@ -123,36 +123,21 @@ class _WritingDetailsScreenState extends State<WritingDetailsScreen> {
           }
         }
       }
-      _loadAbsoluteStaticBackup();
+      _showEmptyCmsState();
     } catch (e) {
       debugPrint(e.toString());
-      _loadAbsoluteStaticBackup();
+      _showEmptyCmsState();
     }
   }
 
-  void _loadAbsoluteStaticBackup() {
-    if (mounted) {
-      setState(() {
-        _fundamentalsSections = {
-          'Part 1: Writing Fundamentals': [
-            LessonItem(title: 'Task 1 vs Task 2', subtitle: 'Task 1 (20 min, 150 words): Describe a graph, chart, or diagram. Task 2 (40 min, 250 words): Write an essay responding to a point of view or argument.', tag: 'LESSON', icon: Icons.layers, bgColor: Colors.blue.withValues(alpha: 0.1), iconColor: Colors.blue, tagColor: Colors.blue),
-            LessonItem(title: 'Task Achievement', subtitle: 'For Task 2, make sure you fully address all parts of the question. Many students lose marks by only partially answering the prompt.', tag: 'TIP', icon: Icons.lightbulb_outline, bgColor: Colors.amber.withValues(alpha: 0.1), iconColor: Colors.amber, tagColor: Colors.green),
-            LessonItem(title: 'Coherence & Cohesion', subtitle: 'Use linking words: Furthermore, In addition, However. Structure your essay: Introduction -> Body x 2 -> Conclusion', tag: 'LESSON', icon: Icons.timer_outlined, bgColor: Colors.blue.withValues(alpha: 0.1), iconColor: Colors.blue, tagColor: Colors.blue),
-            LessonItem(title: 'Vocabulary Range', subtitle: 'Avoid repeating the same words. Use synonyms: big -> significant, show -> demonstrate.', tag: 'TIP', icon: Icons.lightbulb_outline, bgColor: Colors.amber.withValues(alpha: 0.1), iconColor: Colors.amber, tagColor: Colors.green),
-            LessonItem(title: 'Grammar Quiz', subtitle: 'Identify the error: "The graph show a increase." Correction: "The graph shows AN increase."', tag: 'QUIZ', icon: Icons.track_changes, bgColor: Colors.red.withValues(alpha: 0.1), iconColor: Colors.red, tagColor: Colors.orange),
-          ]
-        };
-
-        _essaySections = {
-          'Part 2: Essay Writing': [
-            LessonItem(title: 'Essay Introduction Template', subtitle: 'Paraphrase the question -> State your position. Example: "It is argued that technology has improved education."', tag: 'LESSON', icon: Icons.assignment_turned_in_outlined, bgColor: Colors.blue.withValues(alpha: 0.1), iconColor: Colors.blue, tagColor: Colors.blue),
-            LessonItem(title: 'Body Paragraph Structure', subtitle: 'PEEL method: Point -> Explain -> Evidence -> Link back. Each body paragraph should develop ONE main idea.', tag: 'TIP', icon: Icons.lightbulb_outline, bgColor: Colors.amber.withValues(alpha: 0.1), iconColor: Colors.amber, tagColor: Colors.green),
-            LessonItem(title: 'Sample Essay Analysis', subtitle: 'Topic: "Online education is as effective as traditional education." Present pros and cons with your own conclusion.', tag: 'QUIZ', icon: Icons.edit_note, bgColor: Colors.red.withValues(alpha: 0.1), iconColor: Colors.red, tagColor: Colors.orange),
-          ]
-        };
-        _isLoading = false;
-      });
-    }
+  void _showEmptyCmsState() {
+    if (!mounted) return;
+    setState(() {
+      _mediaItems = [];
+      _fundamentalsSections = {};
+      _essaySections = {};
+      _isLoading = false;
+    });
   }
 
   @override
@@ -245,7 +230,15 @@ class _WritingDetailsScreenState extends State<WritingDetailsScreen> {
                                       }),
                                     ],
                                     if (_fundamentalsSections.isEmpty && _essaySections.isEmpty)
-                                      const Center(child: Padding(padding: EdgeInsets.only(top: 40), child: Text('No items found'))),
+                                      const Center(
+                                        child: Padding(
+                                          padding: EdgeInsets.only(top: 40),
+                                          child: Text(
+                                            'No lessons yet — add content in Admin Preparation.',
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),

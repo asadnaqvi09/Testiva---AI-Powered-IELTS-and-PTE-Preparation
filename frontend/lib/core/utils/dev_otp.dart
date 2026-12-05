@@ -1,8 +1,8 @@
-/// Student-safe OTP email helpers.
-///
-/// Never surface `devOtp`, App Password text, or SMTP technician copy in the
-/// student app. When `ALLOW_DEV_OTP=true`, the API may still include `devOtp`
-/// for Postman / server logs — Flutter ignores it.
+// Student-safe OTP email helpers.
+//
+// Never surface `devOtp`, App Password text, or SMTP technician copy in the
+// student app. When `ALLOW_DEV_OTP=true`, the API may still include `devOtp`
+// for Postman / server logs — Flutter ignores it.
 
 const String kOtpSendFailedMessage = 'Could not send OTP. Please try again.';
 

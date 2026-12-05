@@ -9,6 +9,7 @@ import 'package:frontend/widgets/app_header.dart';
 import 'package:frontend/src/prep/widgets/module_card.dart';
 import 'package:frontend/widgets/custom_drawer.dart';
 import 'package:frontend/widgets/app_theme.dart';
+import 'package:frontend/widgets/app_status_view.dart';
 import '../../../../data/models/prep_module_model.dart';
 import '../dashboard/home/widgets/premium_modal.dart';
 
@@ -27,13 +28,13 @@ class _PrepScreenState extends State<PrepScreen> {
 
 
   final List<String> _aiTips = [
-    "Focus on Writing Task 2 - it carries the most weight in your score.",
+    'Focus on Writing Task 2 - it carries the most weight in your score.',
     "Your Reading speed is improving! Try the 'Matching Headings' practice.",
     "Listening practice: focus on signpost words like 'however' or 'finally'.",
     "Speaking Tip: Record yourself and listen for filler words like 'um' or 'uh'.",
-    "Consistency is key! Keep up your daily streak for a higher band score."
+    'Consistency is key! Keep up your daily streak for a higher band score.'
   ];
-  String _currentTip = "Focus on Writing Task 2 - it carries the most weight in your score.";
+  String _currentTip = 'Focus on Writing Task 2 - it carries the most weight in your score.';
   String? _focusModule;
   String? _focusReason;
 
@@ -170,43 +171,6 @@ class _PrepScreenState extends State<PrepScreen> {
     });
   }
 
-  void _loadOriginalFallbackModules() {
-    if (mounted) {
-      setState(() {
-        _liveModules = [
-          PrepModule(
-            title: 'Reading',
-            lessonsCount: 12,
-            pdfCount: 3,
-            icon: Icons.book_outlined,
-            color: Colors.blue,
-          ),
-          PrepModule(
-            title: 'Writing',
-            lessonsCount: 8,
-            pdfCount: 2,
-            icon: Icons.edit_note,
-            color: Colors.orange,
-          ),
-          PrepModule(
-            title: 'Listening',
-            lessonsCount: 8,
-            pdfCount: 1,
-            icon: Icons.headphones_outlined,
-            color: Colors.amber,
-          ),
-          PrepModule(
-            title: 'Speaking',
-            lessonsCount: 8,
-            icon: Icons.record_voice_over_outlined,
-            color: Colors.purple,
-            isCompleted: true,
-          ),
-        ];
-        _isLoading = false;
-      });
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -265,30 +229,42 @@ class _PrepScreenState extends State<PrepScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppTheme.isDark(context)
+                      ? const Color(0xFF152238)
+                      : const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                  border: Border.all(
+                    color: AppTheme.isDark(context)
+                        ? const Color(0xFF27406A)
+                        : const Color(0xFFBFDBFE),
+                  ),
                 ),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppTheme.surfaceBg(context),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         selectedType == 'PTE' ? '🌐' : 'GB',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primaryText(context),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text.rich(
                         TextSpan(
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'Inter',
-                            color: Color(0xFF1D4ED8),
+                            color: AppTheme.isDark(context)
+                                ? const Color(0xFF93C5FD)
+                                : const Color(0xFF1D4ED8),
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
                           ),
@@ -298,7 +274,7 @@ class _PrepScreenState extends State<PrepScreen> {
                               text: selectedType,
                               style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
-                            const TextSpan(text: ' (Free Plan)'),
+                            const TextSpan(text: ' (current plan)'),
                           ],
                         ),
                       ),
@@ -311,7 +287,15 @@ class _PrepScreenState extends State<PrepScreen> {
               const SizedBox(height: 25),
               Text('$selectedType Modules', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryText(context))),
               const SizedBox(height: 15),
-              _isLoading ? const Center(child: CircularProgressIndicator()) : GridView.builder(
+              _isLoading
+                  ? const SizedBox(
+                      height: 220,
+                      child: AppStatusView.loading(
+                        title: 'Loading modules…',
+                        message: 'Preparing your study content',
+                      ),
+                    )
+                  : GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 15, mainAxisSpacing: 15, childAspectRatio: 0.95),
@@ -491,9 +475,33 @@ class _PrepScreenState extends State<PrepScreen> {
             ? () {
                 showModalBottomSheet(
                   context: context,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (context) => const PremiumModal(),
+                  backgroundColor: AppTheme.dialogBg(context),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(22)),
+                  ),
+                  builder: (sheetContext) {
+                    return SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: AppStatusView.planLocked(
+                          message:
+                              '$name content is not available in this plan. Upgrade to unlock the full track.',
+                          onAction: () {
+                            Navigator.pop(sheetContext);
+                            showModalBottomSheet(
+                              context: context,
+                              isScrollControlled: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (_) => const PremiumModal(),
+                            );
+                          },
+                          secondaryLabel: 'Not now',
+                          onSecondary: () => Navigator.pop(sheetContext),
+                        ),
+                      ),
+                    );
+                  },
                 );
               }
             : () {

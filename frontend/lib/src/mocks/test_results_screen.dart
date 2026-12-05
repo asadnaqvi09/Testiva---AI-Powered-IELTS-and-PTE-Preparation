@@ -15,6 +15,7 @@ class TestResultsScreen extends StatefulWidget {
   final String? testTitle;
   final VoidCallback onRetake;
   final VoidCallback onAllTestsPressed;
+  final VoidCallback? onHomePressed;
 
   const TestResultsScreen({
     super.key,
@@ -24,6 +25,7 @@ class TestResultsScreen extends StatefulWidget {
     this.testTitle,
     required this.onRetake,
     required this.onAllTestsPressed,
+    this.onHomePressed,
   });
 
   @override
@@ -181,31 +183,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                 ),
               ),
               const SizedBox(height: 32),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: widget.onRetake,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Back'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: widget.onAllTestsPressed,
-                      icon: const Icon(Icons.grid_view, color: Colors.white),
-                      label: const Text(
-                        'All Tests',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0066F5),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              _buildActionButtons(context, retakeLabel: 'Back'),
             ],
           ),
         ),
@@ -593,50 +571,104 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
               ),
             ],
             const SizedBox(height: 30),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: widget.onRetake,
-                      icon: Icon(Icons.refresh, color: AppTheme.primaryText(context), size: 18),
-                      label: Text(
-                        'Retake',
-                        style: TextStyle(
-                          color: AppTheme.primaryText(context),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AppTheme.borderColor(context)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        backgroundColor: AppTheme.cardBg(context),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: ElevatedButton.icon(
-                      onPressed: widget.onAllTestsPressed,
-                      icon: const Icon(Icons.grid_view, color: Colors.white, size: 18),
-                      label: const Text('All Tests', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0066F5),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            _buildActionButtons(context, retakeLabel: 'Retake'),
           ],
         ),
       ),
+    );
+  }
+
+  void _goHome(BuildContext context) {
+    if (widget.onHomePressed != null) {
+      widget.onHomePressed!();
+      return;
+    }
+    Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+  }
+
+  Widget _buildActionButtons(BuildContext context, {required String retakeLabel}) {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onRetake,
+                  icon: Icon(
+                    Icons.refresh,
+                    color: AppTheme.primaryText(context),
+                    size: 18,
+                  ),
+                  label: Text(
+                    retakeLabel,
+                    style: TextStyle(
+                      color: AppTheme.primaryText(context),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: AppTheme.borderColor(context)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    backgroundColor: AppTheme.cardBg(context),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: widget.onAllTestsPressed,
+                  icon: const Icon(Icons.grid_view, color: Colors.white, size: 18),
+                  label: const Text(
+                    'All Tests',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0066F5),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: ElevatedButton.icon(
+            onPressed: () => _goHome(context),
+            icon: const Icon(Icons.home_rounded, color: Colors.white, size: 20),
+            label: const Text(
+              'Go to Home',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.brandBlue,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

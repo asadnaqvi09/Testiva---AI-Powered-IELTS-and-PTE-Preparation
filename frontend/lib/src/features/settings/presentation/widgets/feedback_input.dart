@@ -1,90 +1,94 @@
 import 'package:flutter/material.dart';
-import '../../../../../../core/constants/app_colors.dart';
-
-import 'feedback_success_screen.dart';
+import 'package:frontend/widgets/app_theme.dart';
 
 class FeedbackInput extends StatelessWidget {
   final TextEditingController controller;
   final int currentRating;
   final String ratingLabel;
+  final VoidCallback? onSubmit;
+  final bool isSubmitting;
 
   const FeedbackInput({
     super.key,
     required this.controller,
     required this.currentRating,
     required this.ratingLabel,
+    this.onSubmit,
+    this.isSubmitting = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Your Comments',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              const SizedBox(height: 15),
-              TextField(
-                controller: controller,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  hintText: 'Tell us about overall experience...',
-                  fillColor: const Color(0xFFF8FAFC),
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 25),
-        SizedBox(
-          width: double.infinity,
-          height: 55,
-          child: ElevatedButton.icon(
-            onPressed: () {
-
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => FeedbackSuccessScreen(
-                    rating: currentRating,
-                    ratingLabel: ratingLabel,
-                  ),
-                ),
-              );
-
-
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Feedback Submitted!')),
-              );
-            },
-            icon: const Icon(Icons.send, color: Colors.white),
-            label: const Text(
-              'Submit Feedback',
-              style: TextStyle(color: Colors.white, fontSize: 16),
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.cardBg(context),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppTheme.cardShadow(context),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Your Comments',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              color: AppTheme.primaryText(context),
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(
+          ),
+          const SizedBox(height: 15),
+          TextField(
+            controller: controller,
+            maxLines: 4,
+            style: TextStyle(color: AppTheme.primaryText(context)),
+            decoration: InputDecoration(
+              hintText: 'Tell us about overall experience...',
+              hintStyle: TextStyle(color: AppTheme.secondaryText(context)),
+              fillColor: AppTheme.inputFill(context),
+              filled: true,
+              border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide.none,
               ),
             ),
           ),
-        ),
-      ],
+          if (onSubmit != null) ...[
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: isSubmitting ? null : onSubmit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.brandBlue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  elevation: 0,
+                ),
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text(
+                        'Submit Feedback',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

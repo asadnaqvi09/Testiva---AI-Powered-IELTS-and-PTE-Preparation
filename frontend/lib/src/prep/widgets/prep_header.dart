@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/widgets/circle_icon_button.dart';
-import 'package:frontend/core/services/user_notifier.dart';
+import 'package:frontend/widgets/user_avatar.dart';
 import 'package:frontend/src/profile/profile_screen.dart';
 
 class PrepHeader extends StatelessWidget implements PreferredSizeWidget {
@@ -10,24 +10,8 @@ class PrepHeader extends StatelessWidget implements PreferredSizeWidget {
 
   const PrepHeader({super.key, required this.scaffoldKey});
 
-  String _getInitials(String name) {
-    try {
-      List<String> parts = name.trim().split(' ');
-      if (parts.length > 1) {
-        return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-      } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-        return parts[0][0].toUpperCase();
-      }
-    } catch (_) {}
-    return 'U';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final userData = UserNotifier.notifier.value;
-    final fullName = (userData['name'] ?? 'User').toString();
-    final initials = _getInitials(fullName);
-
     return Container(
       color: AppTheme.appBarBg(context),
       padding: const EdgeInsets.only(top: 20, left: 20, right: 20, bottom: 10),
@@ -62,21 +46,14 @@ class PrepHeader extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ],
             ),
-            GestureDetector(
+            UserAvatar(
+              radius: 18,
               onTap: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const ProfileScreen()),
                 );
               },
-              child: CircleAvatar(
-                radius: 18,
-                backgroundColor: AppColors.primary,
-                child: Text(
-                  initials,
-                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-              ),
             ),
           ],
         ),

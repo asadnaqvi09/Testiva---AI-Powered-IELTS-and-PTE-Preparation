@@ -64,12 +64,12 @@ class PrepSegmentedControl extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: isActive ? (isDark ? Colors.blueAccent.withOpacity(0.2) : Colors.white) : Colors.transparent,
+          color: isActive ? (isDark ? Colors.blueAccent.withValues(alpha: 0.2) : Colors.white) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
           boxShadow: isActive && !isDark
               ? [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Colors.black.withValues(alpha: 0.05),
                     blurRadius: 4,
                     offset: const Offset(0, 2),
                   )

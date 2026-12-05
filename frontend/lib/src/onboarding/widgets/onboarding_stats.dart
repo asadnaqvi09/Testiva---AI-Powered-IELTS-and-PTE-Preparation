@@ -15,12 +15,12 @@ class OnboardingStats extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      child: Row(
+      child: const Row(
         children: [
           Expanded(child: _StatItem(value: '50K+', label: 'Students')),
-          const _StatDivider(),
+          _StatDivider(),
           Expanded(child: _StatItem(value: '200+', label: 'Mock Tests')),
-          const _StatDivider(),
+          _StatDivider(),
           Expanded(child: _StatItem(value: '7.5', label: 'Avg. Band')),
         ],
       ),

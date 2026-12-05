@@ -186,7 +186,7 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
     widget.onChanged(SpeakingAnswerState(localPath: path));
 
     try {
-      final url = await widget.uploadAudio(path!);
+      final url = await widget.uploadAudio(path);
       if (!mounted) return;
       if (url != null && url.isNotEmpty) {
         setState(() {

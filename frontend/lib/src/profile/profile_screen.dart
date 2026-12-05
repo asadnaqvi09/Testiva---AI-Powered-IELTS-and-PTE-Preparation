@@ -1,13 +1,16 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/services/api_service.dart';
+import 'package:frontend/core/services/auth_navigation_helper.dart';
 import 'package:frontend/core/services/user_notifier.dart';
+import 'package:frontend/core/services/user_profile_cache.dart';
 import 'package:image_picker/image_picker.dart';
 import 'widgets/profile_header.dart';
 import 'widgets/edit_profile_modal.dart';
 import '../dashboard/home/widgets/stats_row.dart';
 import 'widgets/progress_graph.dart';
 import 'widgets/preference_tiles.dart';
+import 'widgets/payment_history_section.dart';
 import 'widgets/support_section.dart';
 import 'all_tests_screen.dart';
 
@@ -70,10 +73,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _userData = newUserData;
             _isLoading = false;
           });
-          UserNotifier.notifier.value = {
-            ...UserNotifier.notifier.value,
+          AuthNavigationHelper.syncUserNotifier({
             ...newUserData,
-          };
+            'full_name': newUserData['name'],
+          });
           return;
         }
       }
@@ -111,10 +114,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           UserNotifier.notifier.value = {
             ...UserNotifier.notifier.value,
             'avatar_url': user['avatar_url'],
+            'name': user['full_name'] ?? UserNotifier.notifier.value['name'],
           };
+          await UserProfileCache.persistFromNotifier();
         } else {
           await _fetchUserProfileData();
         }
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Avatar updated'),
@@ -122,6 +128,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         );
       } else {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(body['message']?.toString() ?? 'Avatar upload failed'),
@@ -164,7 +171,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF007BFF).withOpacity(0.1),
+                      color: const Color(0xFF007BFF).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(Icons.swap_horiz,
@@ -280,8 +287,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ? null
                       : () async {
                           final reason = reasonController.text.trim();
+                          final messenger = ScaffoldMessenger.of(context);
                           if (reason.length < 10) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               const SnackBar(
                                 content: Text(
                                     'Please provide a reason (min 10 characters)'),
@@ -301,13 +309,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               },
                             );
                             final body = jsonDecode(resp.body);
-                            if (!context.mounted) return;
+                            if (!mounted) return;
 
-                            Navigator.pop(dialogCtx);
+                            if (dialogCtx.mounted) {
+                              Navigator.pop(dialogCtx);
+                            }
 
                             if (resp.statusCode == 200 &&
                                 body['success'] == true) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              messenger.showSnackBar(
                                 const SnackBar(
                                   content: Text(
                                       'Your request has been sent to the admin for review.'),
@@ -315,7 +325,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                               );
                             } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              messenger.showSnackBar(
                                 SnackBar(
                                   content: Text(body['message'] ??
                                       'Failed to submit request'),
@@ -324,9 +334,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               );
                             }
                           } catch (e) {
-                            if (!context.mounted) return;
-                            Navigator.pop(dialogCtx);
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            if (!mounted) return;
+                            if (dialogCtx.mounted) {
+                              Navigator.pop(dialogCtx);
+                            }
+                            messenger.showSnackBar(
                               SnackBar(
                                 content: Text('Connection error: $e'),
                                 backgroundColor: Colors.red,
@@ -442,7 +454,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: prefColor.withOpacity(0.1),
+            color: prefColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
@@ -471,6 +483,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: _scaffoldKey,
+      backgroundColor: AppTheme.scaffoldBg(context),
       drawer: const CustomDrawer(),
       appBar: AppHeader(
         scaffoldKey: _scaffoldKey,
@@ -585,6 +598,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 12),
                       PreferenceTiles(isDarkMode: AppTheme.isDark(context)),
+
+                      const SizedBox(height: 25),
+                      Text(
+                        'Billing',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.primaryText(context)),
+                      ),
+                      const SizedBox(height: 12),
+                      const PaymentHistorySection(),
 
                       const SizedBox(height: 25),
                       Text(

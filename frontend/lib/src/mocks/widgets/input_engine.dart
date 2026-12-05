@@ -47,17 +47,21 @@ class _InputEngineWidgetState extends State<InputEngineWidget> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
-              borderRadius: BorderRadius.circular(8)
+            color: const Color(0xFFF0FDF4),
+            borderRadius: BorderRadius.circular(8),
           ),
-          child: Row(
+          child: const Row(
             mainAxisSize: MainAxisSize.min,
-            children: const [
+            children: [
               Icon(Icons.border_color, size: 12, color: Colors.green),
               SizedBox(width: 6),
               Text(
                 'Type your response inside the text box below:',
-                style: TextStyle(color: Colors.green, fontSize: 11, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: Colors.green,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ],
           ),

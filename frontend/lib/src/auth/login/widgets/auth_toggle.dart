@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/core/theme/app_typography.dart';
+import 'package:frontend/widgets/app_theme.dart';
 
 class AuthToggle extends StatelessWidget {
   final bool isLogin;
@@ -14,19 +15,35 @@ class AuthToggle extends StatelessWidget {
       height: 48,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: AppTheme.surfaceBg(context),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.borderColor(context)),
       ),
       child: Row(
         children: [
-          Expanded(child: _tab(label: 'Login', selected: isLogin, onTap: () => onChanged(true))),
-          Expanded(child: _tab(label: 'Sign Up', selected: !isLogin, onTap: () => onChanged(false))),
+          Expanded(
+            child: _tab(
+              context,
+              label: 'Login',
+              selected: isLogin,
+              onTap: () => onChanged(true),
+            ),
+          ),
+          Expanded(
+            child: _tab(
+              context,
+              label: 'Sign Up',
+              selected: !isLogin,
+              onTap: () => onChanged(false),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _tab({
+  Widget _tab(
+    BuildContext context, {
     required String label,
     required bool selected,
     required VoidCallback onTap,
@@ -35,9 +52,9 @@ class AuthToggle extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: selected ? Colors.white : Colors.transparent,
+          color: selected ? AppTheme.cardBg(context) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          boxShadow: selected
+          boxShadow: selected && !AppTheme.isDark(context)
               ? [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.05),
@@ -50,7 +67,9 @@ class AuthToggle extends StatelessWidget {
           child: Text(
             label,
             style: AppTypography.label(
-              color: selected ? AppColors.primary : const Color(0xFF94A3B8),
+              color: selected
+                  ? AppColors.primary
+                  : AppTheme.secondaryText(context),
               weight: FontWeight.w600,
             ),
           ),

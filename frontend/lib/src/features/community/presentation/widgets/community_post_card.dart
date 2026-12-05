@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -661,15 +663,16 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
                 AppTheme.secondaryText(context),
                 _onShare,
               ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () => setState(() => isBookmarked = !isBookmarked),
-                child: Icon(
-                  isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                  color: isBookmarked ? const Color(0xFF007BFF) : AppTheme.secondaryText(context),
-                  size: 20,
-                ),
-              ),
+              // Bookmark — no backend API yet (hidden until wired)
+              // const Spacer(),
+              // GestureDetector(
+              //   onTap: () => setState(() => isBookmarked = !isBookmarked),
+              //   child: Icon(
+              //     isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+              //     color: isBookmarked ? const Color(0xFF007BFF) : AppTheme.secondaryText(context),
+              //     size: 20,
+              //   ),
+              // ),
             ],
           ),
         ],

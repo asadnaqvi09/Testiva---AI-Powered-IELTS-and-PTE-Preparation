@@ -14,6 +14,8 @@ import 'package:frontend/core/services/auth_navigation_helper.dart';
 import 'package:frontend/core/database/local_db.dart';
 import 'package:frontend/core/services/offline_sync_service.dart';
 import 'package:frontend/providers/notification_provider.dart';
+import 'package:frontend/providers/theme_provider.dart';
+import 'package:frontend/widgets/app_theme.dart';
 
 class DashboardScreen extends StatefulWidget {
   // This is a comment: optional tab index for named routes (e.g. /mocks → 1)
@@ -92,6 +94,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final tab = _notificationProvider?.pendingDashboardTab;
     final openAllTests = _notificationProvider?.pendingOpenAllTests ?? false;
     final attemptId = _notificationProvider?.pendingAttemptId;
+    final postId = _notificationProvider?.pendingPostId;
+    final keepPost =
+        tab == 3 && postId != null && postId.trim().isNotEmpty;
 
     if (tab != null && mounted) {
       setState(() => _selectedIndex = tab);
@@ -109,7 +114,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       });
     }
 
-    _notificationProvider?.clearPendingNavigation();
+    // Keep community deep-link id until CommunityScreen consumes it.
+    _notificationProvider?.clearPendingNavigation(keepPostId: keepPost);
   }
 
   Future<void> _fetchUserProfileAndCheckPreference() async {
@@ -123,6 +129,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Map<String, dynamic>.from(user as Map),
           );
           unawaited(AuthNavigationHelper.refreshEntitlements());
+          if (mounted) {
+            final settings = ThemeProvider.parseSettings(
+              user['settings'] ?? user['ui_settings'] ?? user['notif_prefs'],
+            );
+            unawaited(context.read<ThemeProvider>().hydrateFromServer(settings));
+          }
 
           if (user['preference'] == null && mounted) {
             final userName = user['full_name'] ?? user['name'] ?? 'User';
@@ -135,7 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
       }
     } catch (e) {
-      debugPrint("Dashboard profile fetch error: $e");
+      debugPrint('Dashboard profile fetch error: $e');
     }
   }
 
@@ -167,10 +179,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       key: _scaffoldKey,
+      backgroundColor: AppTheme.scaffoldBg(context),
       drawer: const CustomDrawer(),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: screens,
+      body: ColoredBox(
+        color: AppTheme.scaffoldBg(context),
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: screens,
+        ),
       ),
       bottomNavigationBar: _TestivaBottomNav(
         currentIndex: _selectedIndex,
@@ -199,10 +215,16 @@ class _TestivaBottomNav extends StatelessWidget {
       (Icons.person_outline, Icons.person, 'Profile'),
     ];
 
+    final navBg = AppTheme.cardBg(context);
+    final border = AppTheme.borderColor(context);
+    final inactive = AppTheme.isDark(context)
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF94A3B8);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+      decoration: BoxDecoration(
+        color: navBg,
+        border: Border(top: BorderSide(color: border)),
       ),
       child: SafeArea(
         top: false,
@@ -212,7 +234,7 @@ class _TestivaBottomNav extends StatelessWidget {
             children: List.generate(items.length, (index) {
               final active = currentIndex == index;
               final item = items[index];
-              final color = active ? const Color(0xFF007BFF) : const Color(0xFF94A3B8);
+              final color = active ? const Color(0xFF007BFF) : inactive;
               return Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,

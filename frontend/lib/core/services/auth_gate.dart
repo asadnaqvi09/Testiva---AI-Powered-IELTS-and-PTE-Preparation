@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/auth_navigation_helper.dart';
+import 'package:frontend/src/auth/auth_screen.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/dashboard/dashboard_screen.dart';
 import 'package:frontend/src/onboarding/onboarding_screen.dart';
@@ -9,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Cold start gate:
 /// 1) Valid JWT → refresh → Dashboard / Preference screen
-/// 2) No / invalid token → Onboarding → Auth
+/// 2) No / invalid token → Login (debug) or Onboarding (release)
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -32,6 +34,10 @@ class _AuthGateState extends State<AuthGate> {
     _bootstrap();
   }
 
+  Widget get _loggedOutHome => kDebugMode
+      ? const AuthScreen(startOnLogin: true, allowBack: false)
+      : const OnboardingScreen();
+
   Future<void> _bootstrap() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -44,7 +50,7 @@ class _AuthGateState extends State<AuthGate> {
 
       final token = await ApiService.getToken();
       if (token == null || token.isEmpty) {
-        _go(const OnboardingScreen());
+        _go(_loggedOutHome);
         return;
       }
 
@@ -53,14 +59,14 @@ class _AuthGateState extends State<AuthGate> {
       final profileRes = await ApiService.get('/user/profile');
       if (profileRes.statusCode != 200) {
         await ApiService.clearAuthSession();
-        _go(const OnboardingScreen());
+        _go(_loggedOutHome);
         return;
       }
 
       final body = jsonDecode(profileRes.body);
       if (body is! Map || body['success'] != true) {
         await ApiService.clearAuthSession();
-        _go(const OnboardingScreen());
+        _go(_loggedOutHome);
         return;
       }
 
@@ -70,7 +76,7 @@ class _AuthGateState extends State<AuthGate> {
           : <String, dynamic>{};
       if (user.isEmpty) {
         await ApiService.clearAuthSession();
-        _go(const OnboardingScreen());
+        _go(_loggedOutHome);
         return;
       }
 
@@ -93,7 +99,7 @@ class _AuthGateState extends State<AuthGate> {
       try {
         await ApiService.clearAuthSession();
       } catch (_) {}
-      _go(const OnboardingScreen());
+      _go(_loggedOutHome);
     }
   }
 

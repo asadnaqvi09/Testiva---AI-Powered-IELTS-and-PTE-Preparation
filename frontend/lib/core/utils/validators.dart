@@ -17,7 +17,7 @@ class AppValidators {
     if (value.length < 8) {
       return 'Password must be at least 8 characters';
     }
-    final RegExp passRegex = RegExp(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#\$%\^&\*])");
+    final RegExp passRegex = RegExp(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#\$%\^&\*])');
     if (!passRegex.hasMatch(value)) {
       return 'Password must contain uppercase, lowercase, number and special char (!@#\$%^&*)';
     }

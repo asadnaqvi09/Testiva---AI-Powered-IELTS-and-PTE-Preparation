@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/core/services/api_service.dart';
+import 'package:frontend/core/services/auth_navigation_helper.dart';
+import 'package:frontend/core/services/user_notifier.dart';
+import 'package:frontend/core/services/user_profile_cache.dart';
 import 'package:frontend/providers/notification_provider.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/widgets/logout_dialog.dart';
+import 'package:frontend/widgets/user_avatar.dart';
 
 class CustomDrawer extends StatefulWidget {
   const CustomDrawer({super.key});
@@ -14,66 +19,31 @@ class CustomDrawer extends StatefulWidget {
 }
 
 class _CustomDrawerState extends State<CustomDrawer> {
-  String _userName = 'User';
-  String _userTier = 'Free Member';
-  String _initials = 'U';
-  bool _isPremium = false;
-  bool _isLoadingHeader = true;
-
   @override
   void initState() {
     super.initState();
-    _loadDrawerProfileCache();
+    // Soft refresh in background — UI already shows cached notifier data.
+    unawaited(_refreshProfileQuietly());
   }
 
-  Future<void> _loadDrawerProfileCache() async {
+  Future<void> _refreshProfileQuietly() async {
     try {
       final response = await ApiService.get('/user/profile');
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['success'] == true && data['user'] != null) {
-          final String name =
-              data['user']['full_name'] ?? data['user']['name'] ?? 'User';
-          final bool isPremium = data['user']['isPremium'] == true ||
-              (data['user']['subscription'] ?? '')
-                      .toString()
-                      .toLowerCase() ==
-                  'premium';
-
-          String calculatedInitials = 'U';
-          List<String> parts = name.trim().split(' ');
-          if (parts.length > 1) {
-            calculatedInitials =
-                '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-          } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-            calculatedInitials = parts[0][0].toUpperCase();
-          }
-
-          if (mounted) {
-            setState(() {
-              _userName = name;
-              _isPremium = isPremium;
-              _userTier = isPremium ? 'Premium Member' : 'Free Member';
-              _initials = calculatedInitials;
-              _isLoadingHeader = false;
-            });
-            return;
-          }
-        }
-      }
-      if (mounted) setState(() => _isLoadingHeader = false);
+      if (response.statusCode != 200) return;
+      final data = jsonDecode(response.body);
+      if (data['success'] != true || data['user'] == null) return;
+      AuthNavigationHelper.syncUserNotifier(
+        Map<String, dynamic>.from(data['user'] as Map),
+      );
+      await UserProfileCache.persistFromNotifier();
     } catch (e) {
-      debugPrint("Drawer state fallback processing: ${e.toString()}");
-      if (mounted) {
-        setState(() => _isLoadingHeader = false);
-      }
+      debugPrint('Drawer quiet refresh: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     String? currentRoute = ModalRoute.of(context)?.settings.name;
-    final theme = Theme.of(context);
 
     return Drawer(
       backgroundColor: AppTheme.drawerBg(context),
@@ -87,82 +57,83 @@ class _CustomDrawerState extends State<CustomDrawer> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 60, 16, 16),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: AppTheme.brandBlue,
-                  child: _isLoadingHeader
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
-                      : Text(
-                          _initials,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                          ),
-                        ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _userName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: theme.textTheme.bodyLarge?.color,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
+            child: ValueListenableBuilder<Map<String, dynamic>>(
+              valueListenable: UserNotifier.notifier,
+              builder: (context, user, _) {
+                final userName = (user['name'] ?? 'User').toString();
+                final isPremium = user['isPremium'] == true ||
+                    (user['subscription'] ?? '')
+                            .toString()
+                            .toLowerCase() ==
+                        'premium';
+                final userTier =
+                    isPremium ? 'Premium Member' : 'Free Member';
+
+                return Row(
+                  children: [
+                    const UserAvatar(radius: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (_isPremium) ...[
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 14,
-                              color: Color(0xFFE8B339),
+                          Text(
+                            userName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.primaryText(context),
                             ),
-                            const SizedBox(width: 4),
-                          ],
-                          Flexible(
-                            child: Text(
-                              _userTier,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: _isPremium
-                                    ? const Color(0xFFD97706)
-                                    : Colors.grey,
-                                fontWeight: _isPremium
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              if (isPremium) ...[
+                                const Icon(
+                                  Icons.star_rounded,
+                                  size: 14,
+                                  color: Color(0xFFE8B339),
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  userTier,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: isPremium
+                                        ? const Color(0xFFD97706)
+                                        : AppTheme.secondaryText(context),
+                                    fontWeight: isPremium
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                GestureDetector(
-                  onTap: () => Navigator.pop(context),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.close, size: 22, color: Colors.grey),
-                  ),
-                ),
-              ],
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.close,
+                          size: 22,
+                          color: AppTheme.secondaryText(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
-          const Divider(height: 1, indent: 20, endIndent: 20),
+          Divider(height: 1, indent: 20, endIndent: 20, color: AppTheme.dividerColor(context)),
           const SizedBox(height: 12),
 
           Expanded(
@@ -238,8 +209,14 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFFF1F2),
-                  side: const BorderSide(color: Color(0xFFFECACA)),
+                  backgroundColor: AppTheme.isDark(context)
+                      ? const Color(0xFF3F1D22)
+                      : const Color(0xFFFFF1F2),
+                  side: BorderSide(
+                    color: AppTheme.isDark(context)
+                        ? const Color(0xFF7F1D1D)
+                        : const Color(0xFFFECACA),
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -270,7 +247,6 @@ class _CustomDrawerState extends State<CustomDrawer> {
     bool isSelected = false,
     int badgeCount = 0,
   }) {
-    final theme = Theme.of(context);
     final borderColor = AppTheme.isDark(context)
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFFE8ECF0);
@@ -296,7 +272,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
           style: TextStyle(
             color: isSelected
                 ? AppTheme.brandBlue
-                : theme.textTheme.bodyLarge?.color,
+                : AppTheme.primaryText(context),
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             fontSize: 15,
           ),
@@ -318,7 +294,11 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   ),
                 ),
               )
-            : const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+            : Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: AppTheme.secondaryText(context),
+              ),
         onTap: onTap,
       ),
     );

@@ -82,7 +82,7 @@ class _PreferenceSelectionScreenState extends State<PreferenceSelectionScreen> {
     final scaffoldBg = AppTheme.scaffoldBg(context);
     final primaryText = AppTheme.primaryText(context);
     final secondaryText = AppTheme.secondaryText(context);
-    final borderColor = AppTheme.borderColor(context);
+    AppTheme.borderColor(context);
 
     // Color definitions
     final ieltsSelectedColor = const Color(0xFF007BFF);

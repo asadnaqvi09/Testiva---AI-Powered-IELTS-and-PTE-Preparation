@@ -212,6 +212,12 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
             testTitle: item.testTitle,
             onRetake: () => Navigator.pop(context),
             onAllTestsPressed: () => Navigator.pop(context),
+            onHomePressed: () {
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                '/home',
+                (route) => false,
+              );
+            },
           ),
         ),
       );
@@ -245,6 +251,12 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
           testTitle: item.testTitle,
           onRetake: () => Navigator.pop(context),
           onAllTestsPressed: () => Navigator.pop(context),
+          onHomePressed: () {
+            Navigator.of(context).pushNamedAndRemoveUntil(
+              '/home',
+              (route) => false,
+            );
+          },
         ),
       ),
     );

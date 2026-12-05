@@ -46,7 +46,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         }
       }
     } catch (e) {
-      debugPrint("Error fetching AI suggestion: $e");
+      debugPrint('Error fetching AI suggestion: $e');
     }
     if (mounted) {
       setState(() {
@@ -114,7 +114,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
       _showErrorSnackBar('Server rejected submission. Please try again later.');
     } catch (e) {
-      debugPrint("Feedback sync exception: ${e.toString()}");
+      debugPrint('Feedback sync exception: ${e.toString()}');
       _showErrorSnackBar('Network error. Failed to sync feedback with server.');
     } finally {
       if (mounted) {
@@ -176,33 +176,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                   controller: feedbackProvider.feedbackController,
                   currentRating: _currentRating,
                   ratingLabel: _selectedCategory,
-                ),
-
-                const SizedBox(height: 25),
-
-                // Centralized Submit Execution Button Action Row
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: _isSending ? null : () => _submitFeedback(feedbackProvider),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF007BFF),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                      elevation: 0,
-                    ),
-                    child: _isSending
-                        ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                    )
-                        : const Text(
-                      'Submit Review',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                  ),
+                  isSubmitting: _isSending,
+                  onSubmit: () => _submitFeedback(feedbackProvider),
                 ),
                 const SizedBox(height: 20),
               ],

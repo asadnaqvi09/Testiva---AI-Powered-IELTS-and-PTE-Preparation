@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Central dark mode helper for the entire Testiva app.
-/// Import this file in any screen: import 'package:frontend/widgets/app_theme.dart';
-/// Then use AppTheme.isDark(context), AppTheme.cardBg(context), etc.
+/// Dark surfaces stay dark; text stays light — never reuse light-mode ink colors.
 class AppTheme {
   // ── Boolean check ────────────────────────────────────────────────────────
   static bool isDark(BuildContext context) =>
@@ -10,55 +9,55 @@ class AppTheme {
 
   // ── Background colors ────────────────────────────────────────────────────
   static Color scaffoldBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF121212) : const Color(0xFFF8FAFC);
+      isDark(context) ? const Color(0xFF0B0D12) : const Color(0xFFF8FAFC);
 
   static Color cardBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF1E1E1E) : Colors.white;
+      isDark(context) ? const Color(0xFF161A22) : Colors.white;
 
   static Color surfaceBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF2C2C2C) : const Color(0xFFF8FAFC);
+      isDark(context) ? const Color(0xFF1E2430) : const Color(0xFFF8FAFC);
 
   static Color inputFill(BuildContext context) =>
-      isDark(context) ? const Color(0xFF2C2C2C) : Colors.grey.shade100;
+      isDark(context) ? const Color(0xFF1E2430) : Colors.grey.shade100;
 
   static Color appBarBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF1E1E1E) : Colors.white;
+      isDark(context) ? const Color(0xFF161A22) : Colors.white;
 
   static Color drawerBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF121212) : Colors.white;
+      isDark(context) ? const Color(0xFF0B0D12) : Colors.white;
 
   static Color dialogBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF1E1E1E) : Colors.white;
+      isDark(context) ? const Color(0xFF161A22) : Colors.white;
 
   static Color tipBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF1E293B) : const Color(0xFFE3F2FD);
+      isDark(context) ? const Color(0xFF1A2740) : const Color(0xFFE3F2FD);
 
   static Color tileItemBg(BuildContext context) =>
-      isDark(context) ? const Color(0xFF1E1E1E) : Colors.grey.shade50;
+      isDark(context) ? const Color(0xFF1E2430) : Colors.grey.shade50;
 
-  // ── Text colors ───────────────────────────────────────────────────────────
+  // ── Text colors (high contrast) ───────────────────────────────────────────
   static Color primaryText(BuildContext context) =>
-      isDark(context) ? Colors.white : const Color(0xFF0F172A);
+      isDark(context) ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
 
   static Color secondaryText(BuildContext context) =>
-      isDark(context) ? Colors.grey.shade400 : Colors.grey.shade600;
+      isDark(context) ? const Color(0xFFB6C2D2) : const Color(0xFF64748B);
 
   static Color iconColor(BuildContext context) =>
-      isDark(context) ? Colors.white : Colors.black87;
+      isDark(context) ? const Color(0xFFE2E8F0) : Colors.black87;
 
   // ── Border / divider colors ───────────────────────────────────────────────
   static Color borderColor(BuildContext context) =>
-      isDark(context) ? const Color(0xFF3A3A3A) : const Color(0xFFE2E8F0);
+      isDark(context) ? const Color(0xFF2A3140) : const Color(0xFFE2E8F0);
 
   static Color dividerColor(BuildContext context) =>
-      isDark(context) ? const Color(0xFF2C2C2C) : const Color(0xFFE2E8F0);
+      isDark(context) ? const Color(0xFF2A3140) : const Color(0xFFE2E8F0);
 
   // ── Tag / chip colors ─────────────────────────────────────────────────────
   static Color tagBg(BuildContext context) =>
       isDark(context) ? const Color(0xFF1A2A40) : const Color(0xFFEDF5FF);
 
   static Color tagText(BuildContext context) =>
-      isDark(context) ? Colors.lightBlueAccent : Colors.blue;
+      isDark(context) ? const Color(0xFF7DD3FC) : Colors.blue;
 
   // ── Utility shadows ───────────────────────────────────────────────────────
   static List<BoxShadow> cardShadow(BuildContext context) => isDark(context)
@@ -76,7 +75,8 @@ class AppTheme {
   static const Color chipFill = Color(0xFFF1F5F9);
 
   static BoxDecoration circleIconDecor(BuildContext context) => BoxDecoration(
-        color: isDark(context) ? const Color(0xFF2C2C2C) : const Color(0xFFF1F5F9),
+        color: isDark(context) ? const Color(0xFF1E2430) : const Color(0xFFF1F5F9),
         shape: BoxShape.circle,
+        border: Border.all(color: borderColor(context)),
       );
 }

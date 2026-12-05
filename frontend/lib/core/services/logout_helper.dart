@@ -27,9 +27,9 @@ class LogoutHelper {
       await ApiService.logout();
     } catch (e) {
       debugPrint('Logout error: $e');
-    } finally {
-      await _finishLocalLogout(context);
     }
+    if (!context.mounted) return;
+    await _finishLocalLogout(context);
   }
 
   static Future<void> performLogoutAllDevices(BuildContext context) async {
@@ -40,8 +40,8 @@ class LogoutHelper {
       try {
         await ApiService.clearAuthSession();
       } catch (_) {}
-    } finally {
-      await _finishLocalLogout(context);
     }
+    if (!context.mounted) return;
+    await _finishLocalLogout(context);
   }
 }

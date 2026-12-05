@@ -26,10 +26,12 @@ class SupportSection extends StatelessWidget {
               );
             },
           ),
-          Divider(height: 1, color: AppTheme.dividerColor(context)),
-          _actionTile(context, Icons.help_outline, 'Help Center & FAQ', () {}),
-          Divider(height: 1, color: AppTheme.dividerColor(context)),
-          _actionTile(context, Icons.shield_outlined, 'Privacy & Security', () {}),
+          // Help Center & FAQ — temporarily hidden
+          // Divider(height: 1, color: AppTheme.dividerColor(context)),
+          // _actionTile(context, Icons.help_outline, 'Help Center & FAQ', () {}),
+          // Privacy & Security — temporarily hidden
+          // Divider(height: 1, color: AppTheme.dividerColor(context)),
+          // _actionTile(context, Icons.shield_outlined, 'Privacy & Security', () {}),
         ],
       ),
     );

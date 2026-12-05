@@ -16,8 +16,12 @@ class PreferenceTiles extends StatefulWidget {
 
 class _PreferenceTilesState extends State<PreferenceTiles> {
   bool _pushNotifications = true;
+  // Kept for commented-out Email / Quiet Hours tiles below.
+  // ignore: unused_field
   bool _emailNotifications = false;
+  // ignore: unused_field
   bool _quietHours = false;
+  // ignore: unused_field
   bool _savingQuiet = false;
 
   @override
@@ -41,7 +45,22 @@ class _PreferenceTilesState extends State<PreferenceTiles> {
     await prefs.setBool(key, value);
   }
 
+  Future<void> _setPushNotifications(bool enabled) async {
+    setState(() => _pushNotifications = enabled);
+    await _setToggle('pref_push_notifications', enabled);
+    try {
+      await ApiService.put('/user/settings', {
+        'notif_prefs': {
+          'pushEnabled': enabled,
+        },
+      });
+    } catch (e) {
+      debugPrint('[Prefs] push sync failed: $e');
+    }
+  }
+
   /// L7 — sync quiet hours into server notif_prefs (FCM gated backend-side)
+  // ignore: unused_element
   Future<void> _setQuietHours(bool enabled) async {
     setState(() {
       _quietHours = enabled;
@@ -97,30 +116,29 @@ class _PreferenceTilesState extends State<PreferenceTiles> {
             Icons.notifications_outlined,
             'Push Notifications',
             _pushNotifications,
-            (value) {
-              setState(() => _pushNotifications = value);
-              _setToggle('pref_push_notifications', value);
-            },
+            (value) => _setPushNotifications(value),
           ),
-          Divider(height: 1, color: AppTheme.dividerColor(context)),
-          _buildSwitchTile(
-            context,
-            Icons.mail_outline,
-            'Email Notifications',
-            _emailNotifications,
-            (value) {
-              setState(() => _emailNotifications = value);
-              _setToggle('pref_email_notifications', value);
-            },
-          ),
-          Divider(height: 1, color: AppTheme.dividerColor(context)),
-          _buildSwitchTile(
-            context,
-            Icons.bedtime_outlined,
-            'Quiet hours (10pm–7am)',
-            _quietHours,
-            _savingQuiet ? null : (value) => _setQuietHours(value),
-          ),
+          // Email Notifications — temporarily hidden
+          // Divider(height: 1, color: AppTheme.dividerColor(context)),
+          // _buildSwitchTile(
+          //   context,
+          //   Icons.mail_outline,
+          //   'Email Notifications',
+          //   _emailNotifications,
+          //   (value) {
+          //     setState(() => _emailNotifications = value);
+          //     _setToggle('pref_email_notifications', value);
+          //   },
+          // ),
+          // Quiet hours — temporarily hidden
+          // Divider(height: 1, color: AppTheme.dividerColor(context)),
+          // _buildSwitchTile(
+          //   context,
+          //   Icons.bedtime_outlined,
+          //   'Quiet hours (10pm–7am)',
+          //   _quietHours,
+          //   _savingQuiet ? null : (value) => _setQuietHours(value),
+          // ),
           Divider(height: 1, color: AppTheme.dividerColor(context)),
           _buildSwitchTile(
             context,
@@ -142,7 +160,7 @@ class _PreferenceTilesState extends State<PreferenceTiles> {
     Function(bool)? onChanged,
   ) {
     return ListTile(
-      leading: Icon(icon, color: Colors.grey[600]),
+      leading: Icon(icon, color: AppTheme.secondaryText(context)),
       title: Text(
         title,
         style: TextStyle(fontSize: 14, color: AppTheme.primaryText(context)),
@@ -150,7 +168,7 @@ class _PreferenceTilesState extends State<PreferenceTiles> {
       trailing: Switch(
         value: value,
         onChanged: onChanged,
-        activeTrackColor: Colors.blue,
+        activeTrackColor: AppTheme.brandBlue,
       ),
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/core/theme/app_typography.dart';
+import 'package:frontend/widgets/app_theme.dart';
 
 /// Blue rounded open-book mark + Testiva wordmark. Never use Figma's "Test Prep Hub".
 class BrandMark extends StatelessWidget {
@@ -33,7 +34,7 @@ class BrandMark extends StatelessWidget {
             fontFamily: AppTypography.fontFamily,
             fontSize: fontSize,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF0F172A),
+            color: AppTheme.primaryText(context),
             height: 1.2,
           ),
         ),
@@ -43,7 +44,9 @@ class BrandMark extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTypography.caption(color: const Color(0xFF94A3B8)),
+            style: AppTypography.caption(
+              color: AppTheme.secondaryText(context),
+            ),
           ),
         ],
       ],

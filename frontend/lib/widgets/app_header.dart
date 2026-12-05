@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'app_theme.dart';
 import 'brand_mark.dart';
 import 'circle_icon_button.dart';
+import 'user_avatar.dart';
 import '../src/profile/profile_screen.dart';
 import '../core/services/user_notifier.dart';
 
@@ -43,18 +43,6 @@ class _AppHeaderState extends State<AppHeader> {
     if (mounted) setState(() {});
   }
 
-  String _getInitials(String name) {
-    try {
-      List<String> parts = name.trim().split(' ');
-      if (parts.length > 1) {
-        return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-      } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-        return parts[0][0].toUpperCase();
-      }
-    } catch (_) {}
-    return 'U';
-  }
-
   void _openMenu() {
     final state = widget.scaffoldKey?.currentState;
     if (state == null) return;
@@ -65,35 +53,8 @@ class _AppHeaderState extends State<AppHeader> {
     }
   }
 
-  Widget _profileAvatar(String initials) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const ProfileScreen()),
-        );
-      },
-      child: CircleAvatar(
-        radius: 18,
-        backgroundColor: AppTheme.brandBlue,
-        child: Text(
-          initials,
-          style: const TextStyle(
-            fontFamily: 'Inter',
-            color: Colors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final userData = UserNotifier.notifier.value;
-    final fullName = (userData['name'] ?? 'User').toString();
-    final initials = _getInitials(fullName);
     final bool canPop = Navigator.canPop(context);
     final bool displayBackButton = widget.showBackButton ?? canPop;
 
@@ -109,7 +70,15 @@ class _AppHeaderState extends State<AppHeader> {
           );
 
     final Widget right = widget.showProfileAvatar
-        ? _profileAvatar(initials)
+        ? UserAvatar(
+            radius: 18,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ProfileScreen()),
+              );
+            },
+          )
         : const SizedBox(width: 36);
 
     return SafeArea(
@@ -119,9 +88,10 @@ class _AppHeaderState extends State<AppHeader> {
         child: Row(
           children: [
             left,
-            const Expanded(
+            Expanded(
               child: Center(
-                child: BrandMark(markSize: 32, fontSize: 17),
+                child: widget.titleWidget ??
+                    const BrandMark(markSize: 32, fontSize: 17),
               ),
             ),
             right,
