@@ -174,7 +174,11 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
 
   return (
     <div className="sticky top-0 z-40 flex items-center gap-4 px-4 lg:px-6 h-16 border-b bg-white border-gray-200">
-      <button onClick={onMenuToggle} className="lg:hidden p-2 rounded-lg hover:bg-gray-100 transition-colors">
+      <button
+        type="button"
+        onClick={onMenuToggle}
+        className="lg:hidden p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200 cursor-pointer active:scale-[0.98]"
+      >
         <Menu size={20} className="text-gray-900" />
       </button>
 
@@ -210,7 +214,7 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
                       setSearchQuery('');
                       setShowSearch(false);
                     }}
-                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 flex items-center gap-3"
+                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 flex items-center gap-3 cursor-pointer transition-colors duration-150"
                   >
                     <span className="text-gray-400">{TYPE_ICON[item.type] || <Search size={14} />}</span>
                     <span className="flex-1 min-w-0">
@@ -229,8 +233,9 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
       <div className="flex items-center gap-2 ml-auto">
         <div ref={notifRef} className="relative">
           <button
+            type="button"
             onClick={() => { setShowNotif(!showNotif); setShowProfile(false); }}
-            className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors"
+            className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200 cursor-pointer active:scale-[0.98]"
             aria-label="Notifications"
           >
             <Bell size={20} className="text-gray-700" />
@@ -247,8 +252,9 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
                 <span className="font-semibold text-sm text-gray-800">Admin Notifications</span>
                 {visibleUnread > 0 && (
                   <button
+                    type="button"
                     onClick={markAllRead}
-                    className="text-[11px] font-medium text-blue-600 hover:underline"
+                    className="text-[11px] font-medium text-blue-600 hover:underline cursor-pointer"
                   >
                     Mark all as read
                   </button>
@@ -301,8 +307,9 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
 
         <div ref={profileRef} className="relative">
           <button
+            type="button"
             onClick={() => { setShowProfile(!showProfile); setShowNotif(false); }}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+            className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-100 transition-colors duration-200 cursor-pointer active:scale-[0.98]"
           >
             <div className="w-8 h-8 rounded-full flex items-center justify-center bg-blue-600 text-white font-bold text-sm overflow-hidden">
               {user?.avatar ? (
@@ -324,11 +331,19 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
                 <p className="text-xs text-gray-400">Signed in as</p>
                 <p className="text-sm font-medium text-gray-900 truncate">{user?.email}</p>
               </div>
-              <button onClick={() => { navigate('/settings'); setShowProfile(false); }} className="flex items-center gap-3 w-full px-4 py-2.5 hover:bg-gray-50 text-sm text-gray-700">
+              <button
+                type="button"
+                onClick={() => { navigate('/settings'); setShowProfile(false); }}
+                className="flex items-center gap-3 w-full px-4 py-2.5 hover:bg-gray-50 text-sm text-gray-700 cursor-pointer transition-colors duration-150"
+              >
                 <Settings size={15} className="text-gray-400" /> Profile Settings
               </button>
               <div className="border-t border-gray-100 my-1" />
-              <button onClick={handleLogout} className="flex items-center gap-3 w-full px-4 py-2.5 hover:bg-red-50 text-sm text-red-600">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center gap-3 w-full px-4 py-2.5 hover:bg-red-50 text-sm text-red-600 cursor-pointer transition-colors duration-150"
+              >
                 <LogOut size={15} /> Sign Out
               </button>
             </div>

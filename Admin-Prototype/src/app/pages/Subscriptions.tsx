@@ -1,30 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { CreditCard, TrendingUp, Users, Unlock, Loader2 } from 'lucide-react';
+import { CreditCard, TrendingUp, Users, Unlock, Receipt } from 'lucide-react';
 import {
   getDashboardStats,
   getPaymentPlansAPI,
   getPaymentEventsAPI,
 } from '../services/api';
 import { toast } from 'sonner';
-
-function StatCard({ icon, label, value, sub, color }: {
-  icon: React.ReactNode; label: string; value: string | number; sub: string; color: string;
-}) {
-  return (
-    <div className="bg-white rounded-xl p-5 border shadow-sm" style={{ borderColor: '#E5E7EB' }}>
-      <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${color}18` }}>
-          <span style={{ color }}>{icon}</span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-gray-500 truncate">{label}</p>
-          <p className="font-bold mt-0.5 truncate" style={{ color: '#1A1A1A', fontSize: '20px' }}>{value}</p>
-          <p className="text-xs text-gray-400 mt-0.5 truncate">{sub}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
+import { EmptyState, PageLoader, PageHeader, StatCard } from '../components/shared';
+import { Button } from '../components/ui/button';
 
 const PLAN_COLORS: Record<string, string> = {
   basic: '#007BFF',
@@ -136,22 +119,15 @@ export function Subscriptions() {
   const totalActiveSubs = dbMetrics.basicUsers + dbMetrics.premiumUsers;
 
   if (loading) {
-    return (
-      <div className="h-[70vh] w-full flex flex-col items-center justify-center gap-3">
-        <Loader2 className="animate-spin text-blue-600" size={36} />
-        <p className="text-sm font-medium text-gray-500">Loading subscription breakdown…</p>
-      </div>
-    );
+    return <PageLoader message="Loading subscription breakdown…" className="h-[70vh]" />;
   }
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
-      <div>
-        <h1 style={{ color: '#1A1A1A' }}>Subscriptions</h1>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Live tier counts, plans, and Stripe payment event ledger
-        </p>
-      </div>
+      <PageHeader
+        title="Subscriptions"
+        subtitle="Live tier counts, plans, and Stripe payment event ledger"
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard icon={<Users size={20} />} label="Free Users" value={dbMetrics.freeUsers} sub="No paid plan" color="#6C757D" />
@@ -198,25 +174,27 @@ export function Subscriptions() {
             <p className="text-xs text-gray-500 mt-0.5">{eventsMeta.total} events · Stripe Checkout ledger</p>
           </div>
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={eventsMeta.page <= 1}
               onClick={() => loadEvents(eventsMeta.page - 1)}
-              className="text-sm px-3 py-1.5 rounded-lg border disabled:opacity-40"
             >
               Prev
-            </button>
+            </Button>
             <span className="text-xs text-gray-500">
               Page {eventsMeta.page} / {eventsMeta.total_pages}
             </span>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={eventsMeta.page >= eventsMeta.total_pages}
               onClick={() => loadEvents(eventsMeta.page + 1)}
-              className="text-sm px-3 py-1.5 rounded-lg border disabled:opacity-40"
             >
               Next
-            </button>
+            </Button>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -234,8 +212,13 @@ export function Subscriptions() {
             <tbody>
               {events.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-gray-400">
-                    No payment events yet
+                  <td colSpan={6}>
+                    <EmptyState
+                      compact
+                      icon={<Receipt size={24} />}
+                      title="No payment events yet"
+                      description="Stripe Checkout events will appear here once students subscribe."
+                    />
                   </td>
                 </tr>
               ) : (

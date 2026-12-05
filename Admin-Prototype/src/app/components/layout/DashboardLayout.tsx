@@ -4,7 +4,6 @@ import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { useAuth } from '../../context/AuthContext';
 import { MocksProvider } from '../../context/MocksContext';
-import { Toaster } from 'sonner';
 
 export function DashboardLayout() {
   const { isAuthenticated, user } = useAuth();
@@ -26,7 +25,6 @@ export function DashboardLayout() {
           </MocksProvider>
         </main>
       </div>
-      <Toaster position="top-right" richColors closeButton />
     </div>
   );
 }

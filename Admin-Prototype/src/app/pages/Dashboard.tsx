@@ -1,30 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { Users, FileText, BookOpen, TrendingUp, ArrowRight, Plus, Activity, Loader2, Headphones, Mic, PenTool } from 'lucide-react';
+import { Users, FileText, BookOpen, TrendingUp, ArrowRight, Plus, Activity, Headphones, Mic, PenTool } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getDashboardStats, fetchAllTests, getPrepLessons } from '../services/api';
-
-function StatCard({ icon, label, value, sub, color, onClick }: {
-  icon: React.ReactNode; label: string; value: string | number; sub: string; color: string; onClick?: () => void;
-}) {
-  return (
-    <div
-      onClick={onClick}
-      className={`bg-white rounded-xl p-5 border shadow-sm flex items-start gap-4 transition-all ${onClick ? 'cursor-pointer hover:shadow-md hover:-translate-y-0.5' : ''}`}
-      style={{ borderColor: '#E5E7EB' }}
-    >
-      <div className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${color}18` }}>
-        <span style={{ color }}>{icon}</span>
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm text-gray-500 font-medium">{label}</p>
-        <p className="font-bold mt-0.5" style={{ color: '#1A1A1A', fontSize: '24px' }}>{value}</p>
-        <p className="text-xs text-gray-400 mt-0.5">{sub}</p>
-      </div>
-      {onClick && <ArrowRight size={16} className="text-gray-300 flex-shrink-0 mt-1" />}
-    </div>
-  );
-}
+import { toast } from 'sonner';
+import { EmptyState, PageLoader, PageHeader, StatCard } from '../components/shared';
+import { Button } from '../components/ui/button';
 
 export function Dashboard() {
   const { user } = useAuth();
@@ -44,11 +25,24 @@ export function Dashboard() {
     async function loadDashboardData() {
       try {
         setLoading(true);
+        const failures: string[] = [];
 
         const [statsRes, mocksRes, prepRes] = await Promise.all([
-          getDashboardStats().catch(err => { console.error("Stats API Error:", err); return null; }),
-          fetchAllTests(1, 4).catch(err => { console.error("Mocks API Error Handled:", err); return null; }),
-          getPrepLessons().catch(err => { console.error("Prep API Error Handled:", err); return null; })
+          getDashboardStats().catch(err => {
+            console.error('Stats API Error:', err);
+            failures.push('stats');
+            return null;
+          }),
+          fetchAllTests(1, 4).catch(err => {
+            console.error('Mocks API Error Handled:', err);
+            failures.push('mocks');
+            return null;
+          }),
+          getPrepLessons().catch(err => {
+            console.error('Prep API Error Handled:', err);
+            failures.push('prep');
+            return null;
+          }),
         ]);
 
         let computedMocksCount = 0;
@@ -76,6 +70,7 @@ export function Dashboard() {
             totalPrepContent: computedPrepCount,
           });
         } else {
+          failures.push('stats');
           setStats({
             totalUsers: 0,
             activeSubs: 0,
@@ -84,8 +79,12 @@ export function Dashboard() {
           });
         }
 
+        if (failures.length > 0) {
+          toast.error('Some dashboard data failed to load. Try refreshing the page.');
+        }
       } catch (error: any) {
         console.error('Dashboard synchronization crashed:', error);
+        toast.error(error?.message || 'Failed to load dashboard.');
       } finally {
         setLoading(false);
       }
@@ -95,24 +94,15 @@ export function Dashboard() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="h-[70vh] w-100 flex flex-col items-center justify-center gap-3">
-        <Loader2 className="animate-spin text-blue-600" size={36} />
-        <p className="text-sm font-medium text-gray-500">Synchronizing database metrics...</p>
-      </div>
-    );
+    return <PageLoader message="Synchronizing database metrics…" className="h-[70vh]" />;
   }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold" style={{ color: '#1A1A1A' }}>Dashboard</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Welcome back, {user?.name || 'Administrator'}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        subtitle={`Welcome back, ${user?.name || 'Administrator'}`}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
@@ -174,13 +164,27 @@ export function Dashboard() {
           <div>
             <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: '#E5E7EB' }}>
               <h3 className="font-semibold text-sm uppercase tracking-wider text-gray-500">Recent Mock Tests</h3>
-              <button onClick={() => navigate('/mocks')} className="text-xs font-semibold flex items-center gap-1 text-blue-600 hover:underline">
+              <button
+                type="button"
+                onClick={() => navigate('/mocks')}
+                className="text-xs font-semibold flex items-center gap-1 text-blue-600 hover:underline transition-opacity duration-200 hover:opacity-80"
+              >
                 View Mocks <ArrowRight size={12} />
               </button>
             </div>
             <div className="divide-y" style={{ borderColor: '#F5F7FA' }}>
               {recentMocks.length === 0 ? (
-                <p className="text-sm text-gray-400 p-5 text-center">No structural mock tests found in DB.</p>
+                <EmptyState
+                  compact
+                  icon={<FileText size={24} />}
+                  title="No mock tests yet"
+                  description="Build your first exam in Test Builder."
+                  action={
+                    <Button size="sm" onClick={() => navigate('/test-builder')}>
+                      <Plus size={14} /> Open Test Builder
+                    </Button>
+                  }
+                />
               ) : (
                 recentMocks.map(mock => (
                   <div key={mock.id || mock._id} className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50/50 transition-colors">
@@ -206,13 +210,27 @@ export function Dashboard() {
           <div>
             <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: '#E5E7EB' }}>
               <h3 className="font-semibold text-sm uppercase tracking-wider text-gray-500">Recent Prep Content</h3>
-              <button onClick={() => navigate('/preparation')} className="text-xs font-semibold flex items-center gap-1 text-blue-600 hover:underline">
+              <button
+                type="button"
+                onClick={() => navigate('/preparation')}
+                className="text-xs font-semibold flex items-center gap-1 text-blue-600 hover:underline transition-opacity duration-200 hover:opacity-80"
+              >
                 View Content <ArrowRight size={12} />
               </button>
             </div>
             <div className="divide-y" style={{ borderColor: '#F5F7FA' }}>
               {recentPrep.length === 0 ? (
-                <p className="text-sm text-gray-400 p-5 text-center">No learning materials loaded in system yet.</p>
+                <EmptyState
+                  compact
+                  icon={<BookOpen size={24} />}
+                  title="No prep content yet"
+                  description="Add lessons so students can start preparing."
+                  action={
+                    <Button size="sm" variant="secondary" onClick={() => navigate('/preparation')}>
+                      <Plus size={14} /> Add Content
+                    </Button>
+                  }
+                />
               ) : (
                 recentPrep.map(item => (
                   <div key={item.id || item._id} className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50/50 transition-colors">
@@ -245,8 +263,9 @@ export function Dashboard() {
           ].map(action => (
             <button
               key={action.label}
+              type="button"
               onClick={() => navigate(action.path)}
-              className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-all hover:opacity-90 shadow-sm active:scale-[0.98]"
+              className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 hover:opacity-90 hover:shadow-md shadow-sm active:scale-[0.98]"
               style={{ background: `${action.color}12`, color: action.color, border: `1px solid ${action.color}25` }}
             >
               {action.icon}

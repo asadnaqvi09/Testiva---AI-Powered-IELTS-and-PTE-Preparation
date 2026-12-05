@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { User, Lock, Bell, Palette, Eye, EyeOff, Check, AlertCircle, Moon, Sun, Monitor, Loader2, Camera } from 'lucide-react';
+import { User, Lock, Bell, Palette, Eye, EyeOff, AlertCircle, Moon, Sun, Monitor, Loader2, Camera } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { updateUserProfileAPI, changeUserPasswordAPI, uploadUserAvatarAPI, updateUserSettingsAPI } from '../services/api';
 import { applyTheme, normalizeNotifPrefs, type NotifPrefs } from '../utils/uiSettings';
 import { toast } from 'sonner';
+import { PageHeader } from '../components/shared';
+import { Button } from '../components/ui/button';
 
 const NOTIF_SETTINGS: { id: keyof NotifPrefs; label: string; desc: string }[] = [
   { id: 'newUser', label: 'New User Registrations', desc: 'Show new-signup alerts in the TopBar bell' },
@@ -177,18 +179,22 @@ export function Settings() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">System Configuration</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Manage your account settings and preferences</p>
-      </div>
+      <PageHeader
+        title="System Configuration"
+        subtitle="Manage your account settings and preferences"
+      />
 
       <div className="flex flex-col lg:flex-row gap-5">
         <div className="lg:w-56 flex-shrink-0 space-y-3">
           <div className="bg-white rounded-xl border shadow-sm p-2">
             {TABS.map(tab => (
-              <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all mb-0.5"
-                style={activeTab === tab.id ? { background: '#007BFF18', color: '#007BFF' } : { color: '#6B7280' }}>
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 mb-0.5 hover:bg-gray-50 active:scale-[0.98]"
+                style={activeTab === tab.id ? { background: '#007BFF18', color: '#007BFF' } : { color: '#6B7280' }}
+              >
                 {tab.icon} {tab.label}
               </button>
             ))}
@@ -258,9 +264,9 @@ export function Settings() {
                   className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-blue-500 bg-gray-50/50 resize-none"
                 />
               </div>
-              <button disabled={loading} onClick={handleSaveProfile} className="px-5 py-2.5 rounded-lg text-white text-sm font-medium hover:opacity-90 transition-opacity flex items-center gap-1.5" style={{ background: '#007BFF' }}>
-                {loading ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Save Changes
-              </button>
+              <Button loading={loading} onClick={handleSaveProfile}>
+                Save Changes
+              </Button>
             </div>
           )}
 
@@ -274,7 +280,7 @@ export function Settings() {
                   <div className="relative">
                     <input type={showCurrentPass ? 'text' : 'password'} value={passForm.current} onChange={e => setPassForm(p => ({ ...p, current: e.target.value }))}
                       className="w-full px-3 py-2 pr-10 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-blue-500 bg-gray-50/50" />
-                    <button onClick={() => setShowCurrentPass(!showCurrentPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">{showCurrentPass ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+                    <button type="button" onClick={() => setShowCurrentPass(!showCurrentPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors duration-200">{showCurrentPass ? <EyeOff size={15} /> : <Eye size={15} />}</button>
                   </div>
                 </div>
                 <div>
@@ -282,7 +288,7 @@ export function Settings() {
                   <div className="relative">
                     <input type={showNewPass ? 'text' : 'password'} value={passForm.newPass} onChange={e => setPassForm(p => ({ ...p, newPass: e.target.value }))}
                       className="w-full px-3 py-2 pr-10 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-blue-500 bg-gray-50/50" />
-                    <button onClick={() => setShowNewPass(!showNewPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">{showNewPass ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+                    <button type="button" onClick={() => setShowNewPass(!showNewPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors duration-200">{showNewPass ? <EyeOff size={15} /> : <Eye size={15} />}</button>
                   </div>
                 </div>
                 <div>
@@ -291,9 +297,9 @@ export function Settings() {
                     className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-blue-500 bg-gray-50/50" />
                 </div>
               </div>
-              <button disabled={loading} onClick={handleChangePassword} className="px-5 py-2.5 rounded-lg text-white text-sm font-medium hover:opacity-90 transition-opacity flex items-center gap-1.5" style={{ background: '#007BFF' }}>
-                {loading ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} Update Password
-              </button>
+              <Button loading={loading} onClick={handleChangePassword}>
+                Update Password
+              </Button>
             </div>
           )}
 
@@ -312,9 +318,10 @@ export function Settings() {
                       <p className="text-xs text-gray-400">{n.desc}</p>
                     </div>
                     <button
+                      type="button"
                       disabled={settingsSaving}
                       onClick={() => handleToggleNotif(n.id)}
-                      className="w-10 h-5.5 rounded-full relative transition-all disabled:opacity-50"
+                      className="w-10 h-5.5 rounded-full relative transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
                       style={{ background: notifPrefs[n.id] !== false ? '#007BFF' : '#E5E7EB' }}
                       aria-label={`Toggle ${n.label}`}
                     >
@@ -337,9 +344,14 @@ export function Settings() {
                   { id: 'dark', label: 'Dark', icon: <Moon size={16} /> },
                   { id: 'system', label: 'System', icon: <Monitor size={16} /> },
                 ].map(t => (
-                  <button key={t.id} disabled={settingsSaving} onClick={() => handleThemeChange(t.id)}
-                    className="flex flex-col items-center gap-2 p-3.5 rounded-xl border-2 transition-all text-center disabled:opacity-50"
-                    style={theme === t.id ? { borderColor: '#007BFF', background: '#007BFF05' } : { borderColor: '#E5E7EB' }}>
+                  <button
+                    key={t.id}
+                    type="button"
+                    disabled={settingsSaving}
+                    onClick={() => handleThemeChange(t.id)}
+                    className="flex flex-col items-center gap-2 p-3.5 rounded-xl border-2 transition-all duration-200 text-center disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-sm active:scale-[0.98]"
+                    style={theme === t.id ? { borderColor: '#007BFF', background: '#007BFF05' } : { borderColor: '#E5E7EB' }}
+                  >
                     <span style={{ color: theme === t.id ? '#007BFF' : '#9CA3AF' }}>{t.icon}</span>
                     <span className="text-xs font-semibold">{t.label}</span>
                   </button>

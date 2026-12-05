@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { getPrepLessons, getPrepDetails, createPrepLesson, updatePrepLesson, deletePrepLesson, uploadPrepPdf } from '../services/api';
 import { toast } from 'sonner';
+import { EmptyState, PageLoader } from '../components/shared';
+import { Button } from '../components/ui/button';
 
 const TEST_TYPES = ['IELTS', 'PTE'];
 const SECTIONS: Record<string, string[]> = {
@@ -485,12 +487,14 @@ export function Preparation() {
             Manage lessons, guides, and study materials for IELTS & PTE · GET /api/v1/content/preparations
           </p>
         </div>
-        <button
+        <Button
+          size="lg"
           onClick={() => { setForm(emptyForm()); setShowCreate(true); }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all"
-          style={{ background: 'linear-gradient(135deg, #007BFF, #0056B3)' }}>
+          className="shadow-sm"
+          style={{ background: 'linear-gradient(135deg, #007BFF, #0056B3)' }}
+        >
           <Plus size={16} /> Add Content
-        </button>
+        </Button>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -545,7 +549,7 @@ export function Preparation() {
       </div>
 
       {pageLoading ? (
-        <div className="flex items-center justify-center py-20"><Loader2 className="animate-spin text-blue-500" size={32} /></div>
+        <PageLoader message="Loading preparation content…" />
       ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {filtered.map(prep => {
@@ -625,20 +629,23 @@ export function Preparation() {
                 </div>
                 <div className="flex items-center gap-1">
                   <button
+                    type="button"
                     onClick={() => setExpandedCard(isExpanded ? null : prep.id)}
-                    className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-400 hover:text-blue-500 transition-colors"
+                    className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-400 hover:text-blue-500 transition-colors duration-200 active:scale-95"
                     title={isExpanded ? 'Collapse' : 'Preview'}>
                     {isExpanded ? <ChevronUp size={14} /> : <Eye size={14} />}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleOpenEdit(prep.id)}
-                    className="p-1.5 rounded-lg hover:bg-yellow-50 text-gray-400 hover:text-yellow-500 transition-colors"
+                    className="p-1.5 rounded-lg hover:bg-yellow-50 text-gray-400 hover:text-yellow-500 transition-colors duration-200 active:scale-95"
                     title="Edit">
                     <Edit2 size={14} />
                   </button>
                   <button
+                    type="button"
                     onClick={() => setShowDelete(prep.id)}
-                    className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors"
+                    className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors duration-200 active:scale-95"
                     title="Delete">
                     <Trash2 size={14} />
                   </button>
@@ -649,12 +656,17 @@ export function Preparation() {
         })}
 
         {filtered.length === 0 && (
-          <div className="col-span-3 text-center py-20 text-gray-400">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: '#F3F4F6' }}>
-              <BookOpen size={30} className="opacity-40" />
-            </div>
-            <p className="font-medium">No preparation content found</p>
-            <p className="text-sm mt-1">Try adjusting your filters or create new content</p>
+          <div className="col-span-3">
+            <EmptyState
+              icon={<BookOpen size={28} />}
+              title="No preparation content found"
+              description="Try adjusting your filters or create new content"
+              action={
+                <Button onClick={() => { setForm(emptyForm()); setShowCreate(true); }}>
+                  <Plus size={15} /> Add Content
+                </Button>
+              }
+            />
           </div>
         )}
       </div>

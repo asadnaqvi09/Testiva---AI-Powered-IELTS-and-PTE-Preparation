@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Search, Plus, Edit2, Trash2, ChevronUp, ChevronDown, Filter, X, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, ChevronUp, ChevronDown, Filter, X, Check, ChevronLeft, ChevronRight, Users as UsersIcon } from 'lucide-react';
 import {
   getAllUsersAPI,
   updateUserSubscriptionAPI,
@@ -10,6 +10,8 @@ import {
   approvePreferenceRequestAPI,
 } from '../services/api';
 import { toast } from 'sonner';
+import { EmptyState, PageHeader } from '../components/shared';
+import { Button } from '../components/ui/button';
 
 type SortKey = 'name' | 'subscription' | 'lastActive' | 'score';
 type SortDir = 'asc' | 'desc';
@@ -82,8 +84,8 @@ export function Users() {
     try {
       const res = await getPreferenceRequestsAPI();
       if (res.success) setPrefRequests(res.data?.items || []);
-    } catch {
-      // This is a comment: non-blocking — queue panel stays empty on error
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to load preference requests');
     }
   }, []);
 
@@ -241,23 +243,15 @@ export function Users() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold" style={{ color: '#1A1A1A' }}>
-            User Management
-          </h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {totalUsers} students total · page {currentPage}/{Math.max(totalPages, 1)}
-          </p>
-        </div>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-white text-sm font-medium hover:opacity-90 transition-all"
-          style={{ background: '#007BFF' }}
-        >
-          <Plus size={16} /> Add User
-        </button>
-      </div>
+      <PageHeader
+        title="User Management"
+        subtitle={`${totalUsers} students total · page ${currentPage}/${Math.max(totalPages, 1)}`}
+        actions={
+          <Button onClick={() => setShowAdd(true)}>
+            <Plus size={16} /> Add User
+          </Button>
+        }
+      />
 
       {/* Preference change queue */}
       {prefRequests.length > 0 && (
@@ -279,16 +273,16 @@ export function Users() {
                   {req.current_preference || 'none'} → {req.target_preference || '?'}
                 </span>
               </div>
-              <button
+              <Button
+                size="sm"
+                variant="success"
                 disabled={mutationLoading || !req.target_preference || !req.user_id}
                 onClick={() =>
                   handleApproveRequest(req.request_id, req.user_id, req.target_preference as 'IELTS' | 'PTE')
                 }
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-white text-xs font-medium disabled:opacity-50"
-                style={{ background: '#16A34A' }}
               >
                 <Check size={14} /> Approve
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -365,15 +359,25 @@ export function Users() {
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-sm text-gray-400">
                     <div className="flex items-center justify-center gap-2">
-                      <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-                      Fetching records from server pipeline...
+                      <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                      Loading users…
                     </div>
                   </td>
                 </tr>
               ) : filteredAndSortedUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-10 text-gray-400 text-sm">
-                    No synchronized student records matching criteria.
+                  <td colSpan={7}>
+                    <EmptyState
+                      compact
+                      icon={<UsersIcon size={28} />}
+                      title="No users found"
+                      description="Try adjusting filters, or add a student to get started."
+                      action={
+                        <Button size="sm" onClick={() => setShowAdd(true)}>
+                          <Plus size={14} /> Add User
+                        </Button>
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -423,15 +427,17 @@ export function Users() {
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <button
+                          type="button"
                           onClick={() => handleOpenEditModal(u)}
-                          className="p-1.5 rounded-lg hover:bg-yellow-50 transition-colors text-gray-400 hover:text-yellow-600"
+                          className="p-1.5 rounded-lg hover:bg-yellow-50 transition-colors duration-200 text-gray-400 hover:text-yellow-600 active:scale-95"
                           title="Modify Student Parameters"
                         >
                           <Edit2 size={15} />
                         </button>
                         <button
+                          type="button"
                           onClick={() => setShowDelete(u.id)}
-                          className="p-1.5 rounded-lg hover:bg-red-50 transition-colors text-gray-400 hover:text-red-500"
+                          className="p-1.5 rounded-lg hover:bg-red-50 transition-colors duration-200 text-gray-400 hover:text-red-500 active:scale-95"
                           title="Delete user"
                         >
                           <Trash2 size={15} />
@@ -451,22 +457,22 @@ export function Users() {
             Showing page {currentPage} of {Math.max(totalPages, 1)}
           </p>
           <div className="flex items-center gap-2">
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               disabled={currentPage <= 1 || loading}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border text-sm disabled:opacity-40"
-              style={{ borderColor: '#E5E7EB' }}
             >
               <ChevronLeft size={14} /> Prev
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               disabled={currentPage >= totalPages || loading}
               onClick={() => setCurrentPage((p) => p + 1)}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border text-sm disabled:opacity-40"
-              style={{ borderColor: '#E5E7EB' }}
             >
               Next <ChevronRight size={14} />
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -551,22 +557,21 @@ export function Users() {
               </div>
             </div>
             <div className="flex gap-3 mt-6">
-              <button
+              <Button
+                variant="outline"
+                className="flex-1"
                 disabled={mutationLoading}
                 onClick={() => setShowEdit(null)}
-                className="flex-1 py-2 rounded-lg border text-sm font-medium text-gray-500 hover:bg-gray-50"
-                style={{ borderColor: '#E5E7EB' }}
               >
                 Cancel
-              </button>
-              <button
-                disabled={mutationLoading}
+              </Button>
+              <Button
+                className="flex-1"
+                loading={mutationLoading}
                 onClick={handleUpdateUserSave}
-                className="flex-1 py-2 rounded-lg text-white text-sm font-medium flex items-center justify-center disabled:opacity-50"
-                style={{ background: '#007BFF' }}
               >
-                {mutationLoading ? 'Syncing...' : 'Save Student Changes'}
-              </button>
+                Save Student Changes
+              </Button>
             </div>
           </div>
         </div>
@@ -633,21 +638,12 @@ export function Users() {
               </select>
             </div>
             <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => setShowAdd(false)}
-                className="flex-1 py-2 rounded-lg border text-sm font-medium text-gray-500"
-                style={{ borderColor: '#E5E7EB' }}
-              >
+              <Button variant="outline" className="flex-1" onClick={() => setShowAdd(false)}>
                 Cancel
-              </button>
-              <button
-                disabled={mutationLoading}
-                onClick={handleCreateUser}
-                className="flex-1 py-2 rounded-lg text-white text-sm font-medium disabled:opacity-50"
-                style={{ background: '#007BFF' }}
-              >
-                {mutationLoading ? 'Creating...' : 'Create'}
-              </button>
+              </Button>
+              <Button className="flex-1" loading={mutationLoading} onClick={handleCreateUser}>
+                Create
+              </Button>
             </div>
           </div>
         </div>
@@ -666,21 +662,17 @@ export function Users() {
               This permanently removes the account and related progress. This cannot be undone.
             </p>
             <div className="flex gap-3">
-              <button
-                onClick={() => setShowDelete(null)}
-                className="flex-1 py-2 rounded-lg border text-sm font-medium text-gray-500 hover:bg-gray-50"
-                style={{ borderColor: '#E5E7EB' }}
-              >
+              <Button variant="outline" className="flex-1" onClick={() => setShowDelete(null)}>
                 Cancel
-              </button>
-              <button
-                disabled={mutationLoading}
+              </Button>
+              <Button
+                variant="destructive"
+                className="flex-1"
+                loading={mutationLoading}
                 onClick={handleDeleteUser}
-                className="flex-1 py-2 rounded-lg text-white text-sm font-medium disabled:opacity-50"
-                style={{ background: '#DC3545' }}
               >
-                {mutationLoading ? 'Deleting...' : 'Delete'}
-              </button>
+                Delete
+              </Button>
             </div>
           </div>
         </div>

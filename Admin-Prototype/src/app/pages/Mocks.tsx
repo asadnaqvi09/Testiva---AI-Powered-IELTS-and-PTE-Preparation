@@ -8,6 +8,8 @@ import { useMocks } from '../context/MocksContext';
 import { getTestById } from '../services/api';
 import { apiDetailToBuilderState } from '../services/mockTestMapper';
 import { toast } from 'sonner';
+import { EmptyState, PageLoader, PageHeader } from '../components/shared';
+import { Button } from '../components/ui/button';
 
 const TEST_TYPES = ['IELTS', 'PTE'];
 
@@ -90,35 +92,35 @@ export function Mocks() {
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
 
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 style={{ color: '#1A1A1A' }}>Mock Tests</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {loading ? 'Loading…' : `${mockList.length} tests · ${publishedCount} published · ${draftCount} drafts`}
-          </p>
-        </div>
-
-        <button
-          onClick={() => navigate('/test-builder')}
-          className="flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-all"
-          style={{ background: 'linear-gradient(135deg, #007BFF 0%, #0056CC 100%)' }}
-        >
-          <Wrench size={16} />
-          Build New Test
-          <ChevronRight size={14} className="opacity-70" />
-        </button>
-      </div>
+      <PageHeader
+        title="Mock Tests"
+        subtitle={loading ? 'Loading…' : `${mockList.length} tests · ${publishedCount} published · ${draftCount} drafts`}
+        actions={
+          <Button
+            size="lg"
+            onClick={() => navigate('/test-builder')}
+            className="shadow-sm"
+            style={{ background: 'linear-gradient(135deg, #007BFF 0%, #0056CC 100%)' }}
+          >
+            <Wrench size={16} />
+            Build New Test
+            <ChevronRight size={14} className="opacity-70" />
+          </Button>
+        }
+      />
 
       {error && (
         <div className="flex items-center gap-3 p-4 rounded-xl border border-red-200 bg-red-50 text-sm text-red-700">
           <AlertCircle size={18} className="shrink-0" />
           <span className="flex-1">{error}</span>
-          <button
+          <Button
+            size="sm"
+            variant="outline"
             onClick={() => refreshMocks({ search: search.trim() || undefined, exam_type: filterType || undefined })}
-            className="flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-white border border-red-200 hover:bg-red-50"
+            className="border-red-200 hover:bg-red-50"
           >
             <RefreshCw size={13} /> Retry
-          </button>
+          </Button>
         </div>
       )}
 
@@ -160,45 +162,40 @@ export function Mocks() {
           {TEST_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
         {(search || filterType) && (
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => { setSearch(''); setFilterType(''); }}
-            className="px-3 py-2 rounded-lg border text-sm text-gray-500 hover:bg-gray-50 flex items-center gap-1"
-            style={{ borderColor: '#E5E7EB' }}
           >
             <X size={13} /> Clear
-          </button>
+          </Button>
         )}
-        <button
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => refreshMocks({ search: search.trim() || undefined, exam_type: filterType || undefined })}
           disabled={loading}
-          className="px-3 py-2 rounded-lg border text-sm text-gray-600 hover:bg-gray-50 flex items-center gap-1 disabled:opacity-50"
-          style={{ borderColor: '#E5E7EB' }}
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
-        </button>
+        </Button>
       </div>
 
       {loading && mockList.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 text-gray-400">
-          <Loader2 size={36} className="animate-spin text-blue-500 mb-3" />
-          <p className="text-sm">Loading mock tests from server…</p>
-        </div>
+        <PageLoader message="Loading mock tests from server…" />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {mockList.length === 0 ? (
-            <div className="col-span-3 text-center py-20 text-gray-400">
-              <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ background: '#007BFF10' }}>
-                <FileText size={28} style={{ color: '#007BFF' }} />
-              </div>
-              <p className="text-base font-medium text-gray-500 mb-2">No mock tests found</p>
-              <p className="text-sm mb-5">Build your first test using the Test Builder</p>
-              <button
-                onClick={() => navigate('/test-builder')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-semibold hover:opacity-90"
-                style={{ background: '#007BFF' }}
-              >
-                <Wrench size={15} /> Open Test Builder
-              </button>
+            <div className="col-span-3">
+              <EmptyState
+                icon={<FileText size={28} />}
+                title="No mock tests found"
+                description="Build your first test using the Test Builder"
+                action={
+                  <Button onClick={() => navigate('/test-builder')}>
+                    <Wrench size={15} /> Open Test Builder
+                  </Button>
+                }
+              />
             </div>
           ) : (
             mockList.map(mock => (
@@ -243,22 +240,25 @@ export function Mocks() {
 
                 <div className="px-5 py-3 border-t flex items-center gap-1" style={{ borderColor: '#F5F7FA' }}>
                   <button
+                    type="button"
                     onClick={() => openPreview(mock.id)}
-                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg hover:bg-blue-50 transition-colors"
+                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg hover:bg-blue-50 transition-colors duration-200 active:scale-95"
                     style={{ color: '#007BFF' }}
                   >
                     <Eye size={13} /> Preview
                   </button>
                   <button
+                    type="button"
                     onClick={() => navigate(`/test-builder?edit=${mock.id}`)}
-                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg hover:bg-amber-50 transition-colors"
+                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg hover:bg-amber-50 transition-colors duration-200 active:scale-95"
                     style={{ color: '#F59E0B' }}
                   >
                     <Edit2 size={13} /> Edit
                   </button>
                   <button
+                    type="button"
                     onClick={() => setShowDelete(mock.id)}
-                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors ml-auto"
+                    className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors duration-200 active:scale-95 ml-auto"
                     style={{ color: '#DC3545' }}
                   >
                     <Trash2 size={13} /> Delete
@@ -370,23 +370,22 @@ export function Mocks() {
               <strong>{mockList.find(m => m.id === showDelete)?.title}</strong> and all its questions will be permanently removed.
             </p>
             <div className="flex gap-3">
-              <button
+              <Button
+                variant="outline"
+                className="flex-1"
                 onClick={() => setShowDelete(null)}
                 disabled={deleting}
-                className="flex-1 py-2 rounded-xl border text-sm"
-                style={{ borderColor: '#E5E7EB', color: '#6B7280' }}
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="destructive"
+                className="flex-1"
+                loading={deleting}
                 onClick={() => handleDelete(showDelete)}
-                disabled={deleting}
-                className="flex-1 py-2 rounded-xl text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
-                style={{ background: '#DC3545' }}
               >
-                {deleting ? <Loader2 size={14} className="animate-spin" /> : null}
                 Delete
-              </button>
+              </Button>
             </div>
           </div>
         </div>

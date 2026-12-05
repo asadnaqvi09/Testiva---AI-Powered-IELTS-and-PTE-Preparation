@@ -35,8 +35,7 @@ export function Login() {
       toast.success('Login successful! Welcome back.');
       navigate('/dashboard');
     } else {
-      setError(result.message || 'Invalid credentials.');
-      toast.error(result.message || 'Invalid credentials. Please try again.');
+      setError(result.message || 'Invalid credentials. Please try again.');
     }
   };
 
@@ -200,7 +199,7 @@ export function Login() {
               <div className="mb-5">
                 <p className="text-xs text-gray-400 mb-2 font-medium">QUICK FILL (DEV)</p>
                 <div className="flex flex-wrap gap-2">
-                  <button onClick={() => fillCredential('admin')} className="text-xs px-2.5 py-1.5 rounded-lg border transition-colors hover:border-blue-400 hover:text-blue-600" style={{ borderColor: '#E5E7EB', color: '#6B7280' }}>Admin Account</button>
+                  <button type="button" onClick={() => fillCredential('admin')} className="text-xs px-2.5 py-1.5 rounded-lg border transition-colors duration-200 hover:border-blue-400 hover:text-blue-600 cursor-pointer active:scale-[0.98]" style={{ borderColor: '#E5E7EB', color: '#6B7280' }}>Admin Account</button>
                 </div>
                 <p className="text-xs text-gray-400 mt-1.5">Set VITE_DEV_ADMIN_EMAIL / VITE_DEV_ADMIN_PASSWORD in .env</p>
               </div>
@@ -236,20 +235,20 @@ export function Login() {
                     className="w-full px-4 py-2.5 pr-10 rounded-lg border text-sm transition-colors focus:outline-none focus:border-blue-400"
                     style={{ borderColor: '#E5E7EB', background: '#F9FAFB', color: '#1A1A1A' }}
                   />
-                  <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                  <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer transition-colors duration-200">
                     {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
               <div className="flex justify-end">
-                <button type="button" onClick={() => { setShowForgot(true); setForgotStep('email'); }} className="text-sm font-medium" style={{ color: '#007BFF' }}>
+                <button type="button" onClick={() => { setShowForgot(true); setForgotStep('email'); }} className="text-sm font-medium cursor-pointer hover:opacity-80 transition-opacity duration-200" style={{ color: '#007BFF' }}>
                   Forgot password?
                 </button>
               </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-lg text-white font-semibold text-sm transition-all hover:opacity-90 active:scale-95 flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-lg text-white font-semibold text-sm transition-all duration-200 hover:opacity-90 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{ background: '#007BFF' }}
               >
                 {loading ? (
@@ -273,7 +272,7 @@ export function Login() {
           <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold" style={{ color: '#1A1A1A' }}>Reset Password</h3>
-              <button onClick={resetForgot} className="text-gray-400 hover:text-gray-600">
+              <button type="button" onClick={resetForgot} className="text-gray-400 hover:text-gray-600 cursor-pointer p-1 rounded-lg hover:bg-gray-100 transition-colors duration-200">
                 <X size={18} />
               </button>
             </div>
@@ -287,7 +286,7 @@ export function Login() {
                 <CheckCircle2 size={40} className="mx-auto mb-3" style={{ color: '#28A745' }} />
                 <p className="font-medium text-sm" style={{ color: '#1A1A1A' }}>Password updated</p>
                 <p className="text-xs text-gray-400 mt-1">You can sign in with your new password.</p>
-                <button onClick={resetForgot} className="mt-4 text-sm font-medium" style={{ color: '#007BFF' }}>Close</button>
+                <button type="button" onClick={resetForgot} className="mt-4 text-sm font-medium cursor-pointer hover:opacity-80 transition-opacity duration-200" style={{ color: '#007BFF' }}>Close</button>
               </div>
             ) : forgotStep === 'email' ? (
               <form onSubmit={handleForgotSendOtp} className="space-y-4">
@@ -300,7 +299,7 @@ export function Login() {
                   className="w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none"
                   style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }}
                 />
-                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium" style={{ background: '#007BFF' }}>
+                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium cursor-pointer hover:opacity-90 active:scale-[0.98] transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: '#007BFF' }}>
                   {forgotLoading ? 'Sending…' : 'Send OTP'}
                 </button>
               </form>
@@ -315,10 +314,10 @@ export function Login() {
                   className="w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none"
                   style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }}
                 />
-                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium" style={{ background: '#007BFF' }}>
+                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium cursor-pointer hover:opacity-90 active:scale-[0.98] transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: '#007BFF' }}>
                   {forgotLoading ? 'Verifying…' : 'Verify OTP'}
                 </button>
-                <button type="button" onClick={handleResendOtp} disabled={forgotLoading} className="w-full text-sm" style={{ color: '#007BFF' }}>
+                <button type="button" onClick={handleResendOtp} disabled={forgotLoading} className="w-full text-sm cursor-pointer hover:opacity-80 transition-opacity duration-200 disabled:opacity-50 disabled:cursor-not-allowed" style={{ color: '#007BFF' }}>
                   Resend OTP
                 </button>
               </form>
@@ -333,7 +332,7 @@ export function Login() {
                   className="w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none"
                   style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }}
                 />
-                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium" style={{ background: '#007BFF' }}>
+                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium cursor-pointer hover:opacity-90 active:scale-[0.98] transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: '#007BFF' }}>
                   {forgotLoading ? 'Saving…' : 'Reset password'}
                 </button>
               </form>

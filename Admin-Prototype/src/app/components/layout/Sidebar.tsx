@@ -61,12 +61,17 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
           </div>
         )}
         <button
+          type="button"
           onClick={() => setCollapsed(!collapsed)}
-          className="hidden lg:flex text-gray-400 hover:text-white transition-colors p-1 rounded"
+          className="hidden lg:flex text-gray-400 hover:text-white transition-colors duration-200 p-1 rounded cursor-pointer hover:bg-white/10"
         >
           {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
-        <button onClick={onMobileClose} className="lg:hidden text-gray-400 hover:text-white">
+        <button
+          type="button"
+          onClick={onMobileClose}
+          className="lg:hidden text-gray-400 hover:text-white cursor-pointer p-1 rounded hover:bg-white/10 transition-colors duration-200"
+        >
           <X size={18} />
         </button>
       </div>
@@ -78,7 +83,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
             to={item.path}
             onClick={onMobileClose}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group
+              `flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 cursor-pointer group
               ${isActive
                 ? 'text-white'
                 : 'text-gray-400 hover:text-white hover:bg-white/5'
@@ -99,8 +104,9 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
 
       <div className="px-3 pb-4 border-t border-white/10 pt-3">
         <button
+          type="button"
           onClick={handleLogout}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-all w-full"
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-all duration-200 w-full cursor-pointer active:scale-[0.98]"
         >
           <LogOut size={20} className="flex-shrink-0" />
           {!collapsed && <span className="text-sm font-medium">Logout</span>}

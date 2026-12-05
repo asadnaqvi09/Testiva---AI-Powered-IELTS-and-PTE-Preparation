@@ -1643,7 +1643,7 @@ export function TestBuilder() {
             data-testid="builder-save-draft"
             onClick={handleDraft}
             disabled={saving || !canSaveDraft}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
             Save as Draft
@@ -1653,7 +1653,7 @@ export function TestBuilder() {
             data-testid="builder-publish"
             onClick={handlePublish}
             disabled={!canPublish || saving}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-white transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
             style={{ background: canPublish && !saving ? '#007BFF' : '#9CA3AF' }}
           >
             {saving ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
@@ -1680,7 +1680,7 @@ export function TestBuilder() {
         {/* Breadcrumb */}
         <div className="mb-6">
           <div className="flex items-center gap-2 text-xs text-gray-400 mb-2">
-            <button onClick={() => navigate('/mocks')} className="hover:text-blue-500 transition-colors">Mock Tests</button>
+            <button type="button" onClick={() => navigate('/mocks')} className="hover:text-blue-500 transition-colors duration-200">Mock Tests</button>
             <ChevronRight size={12} />
             <span className="text-gray-600">{isEditMode ? 'Edit Test' : 'Test Builder'}</span>
           </div>
@@ -1758,15 +1758,17 @@ export function TestBuilder() {
         <div className="flex justify-between items-center mt-4 pt-4">
           {step > 1 ? (
             <button
+              type="button"
               onClick={() => setStep(s => s - 1)}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-600 hover:bg-gray-50 transition-all duration-200 active:scale-[0.98]"
             >
               <ChevronLeft size={15} /> Previous
             </button>
           ) : (
             <button
+              type="button"
               onClick={() => navigate('/mocks')}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-all duration-200 active:scale-[0.98]"
             >
               <X size={15} /> Cancel
             </button>
@@ -1776,7 +1778,7 @@ export function TestBuilder() {
               type="button"
               data-testid="builder-next"
               onClick={handleNext}
-              className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.98]"
               style={{ background: '#007BFF' }}
             >
               Next <ChevronRight size={15} />

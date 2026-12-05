@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Search, Trash2, Flag, MessageSquare, Heart, X, AlertTriangle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Trash2, Flag, MessageSquare, Heart, X, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { adminGetPosts, adminFlagPost, adminUnflagPost, adminDeletePost } from '../services/api';
 import { toast } from 'sonner';
+import { EmptyState, PageLoader, PageHeader } from '../components/shared';
+import { Button } from '../components/ui/button';
 
 // Human moderation only (flag / unflag / delete).
 // This is a comment: AI moderate/preview intentionally UNUSED — Gemini free quota cost.
@@ -129,24 +131,17 @@ export function Community() {
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 style={{ color: '#1A1A1A' }}>Community Moderation</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {loading ? 'Loading...' : `${meta.total} posts`}
-            {stats && ` · ${stats.flagged_posts || 0} flagged`}
-            {' · AI shadow-flag + admin review'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {selected.length > 0 && (
-            <button onClick={() => setShowBulkDelete(true)} className="flex items-center gap-2 px-4 py-2 rounded-lg text-white text-sm font-medium" style={{ background: '#DC3545' }}>
+      <PageHeader
+        title="Community Moderation"
+        subtitle={`${loading ? 'Loading…' : `${meta.total} posts`}${stats ? ` · ${stats.flagged_posts || 0} flagged` : ''} · AI shadow-flag + admin review`}
+        actions={
+          selected.length > 0 ? (
+            <Button variant="destructive" onClick={() => setShowBulkDelete(true)}>
               <Trash2 size={15} /> Delete Selected ({selected.length})
-            </button>
-          )}
-        </div>
-      </div>
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Stats Banner */}
       {stats && (
@@ -182,9 +177,16 @@ export function Community() {
         </select>
       </div>
 
-      {/* Table */}
       {loading ? (
-        <div className="flex items-center justify-center py-20"><Loader2 className="animate-spin text-blue-500" size={32} /></div>
+        <PageLoader message="Loading community posts…" />
+      ) : posts.length === 0 ? (
+        <div className="bg-white rounded-xl border shadow-sm" style={{ borderColor: '#E5E7EB' }}>
+          <EmptyState
+            icon={<MessageSquare size={28} />}
+            title="No posts yet"
+            description="Nothing matches your filters — or the community feed is empty."
+          />
+        </div>
       ) : (
         <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: '#E5E7EB' }}>
           <div className="overflow-x-auto">
@@ -193,7 +195,7 @@ export function Community() {
                 <tr style={{ background: '#F9FAFB', borderBottom: '1px solid #E5E7EB' }}>
                   <th className="px-4 py-3 w-10">
                     <input type="checkbox" checked={selected.length > 0 && selected.length === posts.length} onChange={selectAll}
-                      className="rounded" style={{ accentColor: '#007BFF' }} />
+                      className="rounded cursor-pointer" style={{ accentColor: '#007BFF' }} />
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">User</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Title</th>
@@ -206,9 +208,7 @@ export function Community() {
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: '#F5F7FA' }}>
-                {posts.length === 0 ? (
-                  <tr><td colSpan={9} className="text-center py-10 text-gray-400 text-sm">No posts found.</td></tr>
-                ) : posts.map(post => (
+                {posts.map(post => (
                   <tr key={post.id} className={`hover:bg-gray-50 transition-colors ${post.is_flagged ? 'bg-red-50/30' : ''}`}>
                     <td className="px-4 py-3">
                       <input type="checkbox" checked={selected.includes(post.id)} onChange={() => toggleSelect(post.id)}
@@ -259,11 +259,21 @@ export function Community() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
-                        <button onClick={() => handleFlag(post.id)} title={post.is_flagged ? 'Unflag' : 'Flag'} disabled={actionLoading}
-                          className={`p-1.5 rounded-lg transition-colors ${post.is_flagged ? 'text-yellow-500 bg-yellow-50' : 'text-gray-400 hover:text-yellow-500 hover:bg-yellow-50'}`}>
+                        <button
+                          type="button"
+                          onClick={() => handleFlag(post.id)}
+                          title={post.is_flagged ? 'Unflag' : 'Flag'}
+                          disabled={actionLoading}
+                          className={`p-1.5 rounded-lg transition-colors duration-200 active:scale-95 disabled:opacity-50 ${post.is_flagged ? 'text-yellow-500 bg-yellow-50' : 'text-gray-400 hover:text-yellow-500 hover:bg-yellow-50'}`}
+                        >
                           <Flag size={14} />
                         </button>
-                        <button onClick={() => setShowDelete(post.id)} disabled={actionLoading} className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors">
+                        <button
+                          type="button"
+                          onClick={() => setShowDelete(post.id)}
+                          disabled={actionLoading}
+                          className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors duration-200 active:scale-95 disabled:opacity-50"
+                        >
                           <Trash2 size={14} />
                         </button>
                       </div>
@@ -296,10 +306,10 @@ export function Community() {
             <textarea value={flagReason} onChange={e => setFlagReason(e.target.value)} placeholder="Reason for flagging..." rows={3}
               className="w-full px-3 py-2 text-sm rounded-lg border focus:outline-none resize-none mb-4" style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }} />
             <div className="flex gap-3">
-              <button onClick={() => { setShowFlag(null); setFlagReason(''); }} className="flex-1 py-2 rounded-lg border text-sm" style={{ borderColor: '#E5E7EB', color: '#6B7280' }}>Cancel</button>
-              <button onClick={submitFlag} disabled={actionLoading} className="flex-1 py-2 rounded-lg text-white text-sm font-medium" style={{ background: '#F59E0B' }}>
-                {actionLoading ? 'Flagging...' : 'Flag Post'}
-              </button>
+              <Button variant="outline" className="flex-1" onClick={() => { setShowFlag(null); setFlagReason(''); }}>Cancel</Button>
+              <Button className="flex-1 bg-[#F59E0B] hover:bg-[#d97706]" loading={actionLoading} onClick={submitFlag}>
+                Flag Post
+              </Button>
             </div>
           </div>
         </div>
@@ -317,10 +327,10 @@ export function Community() {
             <textarea value={deleteReason} onChange={e => setDeleteReason(e.target.value)} placeholder="Reason (optional)..." rows={2}
               className="w-full px-3 py-2 text-sm rounded-lg border focus:outline-none resize-none mb-4" style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }} />
             <div className="flex gap-3">
-              <button onClick={() => { setShowDelete(null); setDeleteReason(''); }} className="flex-1 py-2 rounded-lg border text-sm" style={{ borderColor: '#E5E7EB', color: '#6B7280' }}>Cancel</button>
-              <button onClick={() => handleDelete(showDelete)} disabled={actionLoading} className="flex-1 py-2 rounded-lg text-white text-sm font-medium" style={{ background: '#DC3545' }}>
-                {actionLoading ? 'Deleting...' : 'Delete'}
-              </button>
+              <Button variant="outline" className="flex-1" onClick={() => { setShowDelete(null); setDeleteReason(''); }}>Cancel</Button>
+              <Button variant="destructive" className="flex-1" loading={actionLoading} onClick={() => handleDelete(showDelete)}>
+                Delete
+              </Button>
             </div>
           </div>
         </div>
@@ -336,10 +346,10 @@ export function Community() {
             <h3 className="font-semibold mb-2" style={{ color: '#1A1A1A' }}>Delete {selected.length} Posts?</h3>
             <p className="text-sm text-gray-500 mb-6">All selected posts will be permanently removed.</p>
             <div className="flex gap-3">
-              <button onClick={() => setShowBulkDelete(false)} className="flex-1 py-2 rounded-lg border text-sm" style={{ borderColor: '#E5E7EB', color: '#6B7280' }}>Cancel</button>
-              <button onClick={handleBulkDelete} disabled={actionLoading} className="flex-1 py-2 rounded-lg text-white text-sm font-medium" style={{ background: '#DC3545' }}>
-                {actionLoading ? 'Deleting...' : 'Delete All'}
-              </button>
+              <Button variant="outline" className="flex-1" onClick={() => setShowBulkDelete(false)}>Cancel</Button>
+              <Button variant="destructive" className="flex-1" loading={actionLoading} onClick={handleBulkDelete}>
+                Delete All
+              </Button>
             </div>
           </div>
         </div>

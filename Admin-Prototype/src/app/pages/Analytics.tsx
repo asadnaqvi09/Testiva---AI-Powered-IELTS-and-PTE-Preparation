@@ -1,29 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart2, TrendingUp, Users, Award, FileText, BookOpen, MessageSquare, Loader2 } from 'lucide-react';
+import { BarChart2, TrendingUp, Users, Award, FileText, BookOpen, MessageSquare } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts';
 import { getAdminAnalyticsAPI } from '../services/api';
 import { toast } from 'sonner';
-
-function StatCard({ icon, label, value, sub, color }: {
-  icon: React.ReactNode; label: string; value: string | number; sub: string; color: string;
-}) {
-  return (
-    <div className="bg-white rounded-xl p-5 border shadow-sm" style={{ borderColor: '#E5E7EB' }}>
-      <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${color}18` }}>
-          <span style={{ color }}>{icon}</span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-gray-500 truncate">{label}</p>
-          <p className="font-bold mt-0.5 truncate" style={{ color: '#1A1A1A', fontSize: '20px' }}>{value}</p>
-          <p className="text-xs text-gray-400 mt-0.5 truncate">{sub}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
+import { EmptyState, PageLoader, PageHeader, StatCard } from '../components/shared';
 
 const n = (v: unknown) => parseInt(String(v ?? '0'), 10) || 0;
 
@@ -48,12 +30,7 @@ export function Analytics() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="h-[70vh] w-full flex flex-col items-center justify-center gap-3">
-        <Loader2 className="animate-spin text-blue-600" size={36} />
-        <p className="text-sm font-medium text-gray-500">Loading platform metrics…</p>
-      </div>
-    );
+    return <PageLoader message="Loading platform metrics…" className="h-[70vh]" />;
   }
 
   const users = data?.users || {};
@@ -101,12 +78,10 @@ export function Analytics() {
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
-      <div>
-        <h1 style={{ color: '#1A1A1A' }}>Analytics</h1>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Live platform metrics — users, mocks, prep, community, and attempts
-        </p>
-      </div>
+      <PageHeader
+        title="Analytics"
+        subtitle="Live platform metrics — users, mocks, prep, community, and attempts"
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard icon={<Users size={20} />} label="Total Users" value={totalUsers} sub="Registered profiles" color="#007BFF" />
@@ -201,7 +176,12 @@ export function Analytics() {
         <p className="text-xs text-gray-400 mb-4">Daily signups from the database</p>
         <div className="h-56">
           {regs.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-16">No registrations in the last 14 days</p>
+            <EmptyState
+              compact
+              icon={<Users size={24} />}
+              title="No registrations yet"
+              description="Nothing here for the last 14 days."
+            />
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={regs}>
