@@ -2,11 +2,31 @@ import { io, Socket } from 'socket.io-client';
 
 const NAMESPACE = '/community';
 
-/** Same origin in dev (Vite proxies /socket.io). Set VITE_SOCKET_URL at build time for production. */
+/**
+ * Dev: same origin (Vite proxies /socket.io → backend).
+ * Prod/Vercel: set VITE_SOCKET_URL (or derive from VITE_API_BASE).
+ */
 const resolveSocketUrl = () => {
+  const fromEnv = String(import.meta.env.VITE_SOCKET_URL || '').trim();
+  if (fromEnv) return fromEnv.replace(/\/+$/, '');
+
+  if (typeof window !== 'undefined') {
+    const injected = (window as Window & { __SOCKET_URL__?: string }).__SOCKET_URL__;
+    if (injected) return String(injected).replace(/\/+$/, '');
+  }
+
+  const apiBase = String(import.meta.env.VITE_API_BASE || '').trim();
+  if (apiBase) {
+    try {
+      const withScheme = /^https?:\/\//i.test(apiBase) ? apiBase : `https://${apiBase}`;
+      return new URL(withScheme).origin;
+    } catch {
+      // fall through
+    }
+  }
+
   if (typeof window === 'undefined') return 'http://localhost:5173';
-  const envUrl = (window as Window & { __SOCKET_URL__?: string }).__SOCKET_URL__;
-  return envUrl || window.location.origin;
+  return window.location.origin;
 };
 
 type ConnectListener = () => void;

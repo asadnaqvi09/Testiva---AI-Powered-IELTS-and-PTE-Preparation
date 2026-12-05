@@ -27,8 +27,16 @@ import { openApiStub } from './src/docs/openapi.stub.js';
 const app = express();
 const server = http.createServer(app);
 const isDev = (process.env.NODE_ENV || "development") !== "production";
-// Dev: reflect any Origin so the Flutter phone + Admin (localhost:5173) both work.
-const corsOrigin = isDev ? true : (process.env.CLIENT_URL || "http://localhost:5173");
+// Dev: reflect any Origin. Prod: CLIENT_URL (comma-separated for Vercel + localhost).
+const resolveCorsOrigin = () => {
+  if (isDev) return true;
+  const raw = String(process.env.CLIENT_URL || "http://localhost:5173").trim();
+  const list = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  if (list.length === 0) return true;
+  if (list.length === 1) return list[0];
+  return list;
+};
+const corsOrigin = resolveCorsOrigin();
 const io = new Server(server, {
   cors: {
     origin: corsOrigin,

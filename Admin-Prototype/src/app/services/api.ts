@@ -1,4 +1,15 @@
-const BASE = '/api/v1';
+/** Dev: relative `/api/v1` (Vite proxy). Prod/Vercel: set `VITE_API_BASE`. */
+function resolveApiBase(): string {
+  const raw = String(import.meta.env.VITE_API_BASE || '').trim();
+  if (!raw) return '/api/v1';
+  let url = raw.replace(/\/+$/, '');
+  if (!url.includes('/api/v1')) {
+    url = `${url}/api/v1`;
+  }
+  return url;
+}
+
+const BASE = resolveApiBase();
 
   export function getAccessToken(): string | null {
     return localStorage.getItem('accessToken');
@@ -38,7 +49,9 @@ const BASE = '/api/v1';
     try {
       res = await fetch(`${BASE}${endpoint}`, { ...options, headers });
     } catch (fetchErr) {
-      throw new Error('Backend unreachable. Make sure the server is running on port 5000.');
+      throw new Error(
+        `Backend unreachable (${BASE}). Check VITE_API_BASE / Render service / local proxy.`,
+      );
     }
 
     if (res.status === 401) {
