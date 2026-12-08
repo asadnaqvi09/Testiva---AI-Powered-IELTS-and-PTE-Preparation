@@ -129,7 +129,8 @@ export const submitTest = async (req, res) => {
       let overallBand = value.overall_band_score ?? computed.overall_band_score;
       let globalFeedback = value.feedback ?? "Evaluation completed.";
       if (hasSubjectiveSection) {
-        finalStatus = "pending";
+        // attempt_status_enum: in_progress | completed | synced — "pending" is sync_status only
+        finalStatus = "in_progress";
         finalSyncStatus = "pending";
         writingScore = 0;
         speakingScore = 0;
@@ -244,7 +245,8 @@ export const getTestResult = async (req, res) => {
     const listeningEval = evaluateListeningSection(responses, examType);
     const writingCount = responses.filter((r) => (r.section_type || "").toLowerCase() === "writing").length;
     const speakingCount = responses.filter((r) => (r.section_type || "").toLowerCase() === "speaking").length;
-    const pending = attempt.status === "pending" || attempt.status === "in_progress";
+    const pending =
+      attempt.sync_status === "pending" || attempt.status === "in_progress";
     res.status(200).json({
       success: true,
       data: {

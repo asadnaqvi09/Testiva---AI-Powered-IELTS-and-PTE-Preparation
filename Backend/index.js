@@ -25,6 +25,7 @@ import { advertiseTestivaMdns } from './src/utils/mdnsAdvertise.js';
 import { openApiStub } from './src/docs/openapi.stub.js';
 
 const app = express();
+app.set("trust proxy", 1); // Render ke 1 proxy hop ke liye
 const server = http.createServer(app);
 const isDev = (process.env.NODE_ENV || "development") !== "production";
 // Dev: reflect any Origin. Prod: CLIENT_URL (comma-separated for Vercel + localhost).

@@ -126,7 +126,8 @@ syncQueue.process(async (job) => {
           speaking_score: testData.speaking_score ?? computed.speaking_score,
           feedback: "Offline data synchronized. Running AI Evaluators...",
           client_completed_at: testData.client_completed_at,
-          status: "pending",
+          // attempt_status_enum has no "pending"; keep AI wait as in_progress + sync pending
+          status: "in_progress",
           sync_status: "pending",
         },
         client,
