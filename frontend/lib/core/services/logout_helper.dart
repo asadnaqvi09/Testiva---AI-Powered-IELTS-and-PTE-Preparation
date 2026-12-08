@@ -15,7 +15,12 @@ class LogoutHelper {
     } catch (_) {}
 
     notificationProvider?.reset();
-    UserNotifier.notifier.value = {};
+    // Tokens + profile cache cleared in ApiService.clearAuthSession (logout paths)
+    try {
+      await ApiService.clearAuthSession();
+    } catch (_) {
+      UserNotifier.notifier.value = {};
+    }
     socketService.disconnect();
     // clean and optimized code — clear Google session so picker works next time
     await GoogleAuthService.signOut();

@@ -7,12 +7,14 @@ class MockTestCard extends StatelessWidget {
   final MockTest mock;
   final VoidCallback onTap;
   final bool isLocked;
+  final bool isOfflineReady;
 
   const MockTestCard({
     super.key,
     required this.mock,
     required this.onTap,
     this.isLocked = false,
+    this.isOfflineReady = false,
   });
 
   Color _headerColor() {
@@ -126,6 +128,36 @@ class MockTestCard extends StatelessWidget {
                           style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                         ),
                       ),
+                      if (isOfflineReady && !isLocked)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.offline_pin,
+                                color: Colors.white,
+                                size: 12,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Offline',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (isLocked)
                         const Icon(Icons.lock_outline, color: Colors.white, size: 16),
                     ],

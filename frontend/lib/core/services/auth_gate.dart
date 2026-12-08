@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/auth_navigation_helper.dart';
+import 'package:frontend/core/services/connectivity_service.dart';
+import 'package:frontend/core/services/offline_auth_service.dart';
+import 'package:frontend/core/services/secure_session_store.dart';
 import 'package:frontend/src/auth/auth_screen.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/dashboard/dashboard_screen.dart';
@@ -10,8 +13,9 @@ import 'package:frontend/src/onboarding/onboarding_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Cold start gate:
-/// 1) Valid JWT → refresh → Dashboard / Preference screen
-/// 2) No / invalid token → Login (debug) or Onboarding (release)
+/// 1) Online + valid JWT → refresh → Dashboard / Preference
+/// 2) Offline + cached session (secure tokens + profile) → Dashboard
+/// 3) No session → Login (debug) or Onboarding (release)
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -41,12 +45,13 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _bootstrap() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      // This is a comment: clear legacy permanent-skip flags
       for (final key in AuthGate._legacySeenKeys) {
         if (prefs.containsKey(key)) {
           await prefs.remove(key);
         }
       }
+
+      await SecureSessionStore.instance.migrateFromSharedPreferencesIfNeeded();
 
       final token = await ApiService.getToken();
       if (token == null || token.isEmpty) {
@@ -54,48 +59,95 @@ class _AuthGateState extends State<AuthGate> {
         return;
       }
 
-      // This is a comment: try refresh then load profile for session restore
+      final online = await ConnectivityService.instance.checkOnline();
+      if (!online) {
+        final offlineDest =
+            await OfflineAuthService.instance.restoreOfflineDestination();
+        if (offlineDest != null) {
+          _go(offlineDest);
+          return;
+        }
+        _go(_loggedOutHome);
+        return;
+      }
+
+      // Online: refresh then load profile
       await ApiService.tryRefreshPublic();
-      final profileRes = await ApiService.get('/user/profile');
-      if (profileRes.statusCode != 200) {
+      try {
+        final profileRes = await ApiService.get('/user/profile');
+        if (profileRes.statusCode != 200) {
+          // Token may still be usable offline; try cache before wiping
+          final offlineDest =
+              await OfflineAuthService.instance.restoreOfflineDestination();
+          if (offlineDest != null) {
+            _go(offlineDest);
+            return;
+          }
+          await ApiService.clearAuthSession();
+          _go(_loggedOutHome);
+          return;
+        }
+
+        final body = jsonDecode(profileRes.body);
+        if (body is! Map || body['success'] != true) {
+          final offlineDest =
+              await OfflineAuthService.instance.restoreOfflineDestination();
+          if (offlineDest != null) {
+            _go(offlineDest);
+            return;
+          }
+          await ApiService.clearAuthSession();
+          _go(_loggedOutHome);
+          return;
+        }
+
+        final userRaw = body['user'] ?? body['data'];
+        final user = userRaw is Map
+            ? Map<String, dynamic>.from(userRaw)
+            : <String, dynamic>{};
+        if (user.isEmpty) {
+          await ApiService.clearAuthSession();
+          _go(_loggedOutHome);
+          return;
+        }
+
+        AuthNavigationHelper.syncUserNotifier(user);
+        final uid = user['id']?.toString();
+        if (uid != null && uid.isNotEmpty) {
+          await SecureSessionStore.instance.setSessionUserId(uid);
+        }
+        // ignore: unawaited_futures
+        AuthNavigationHelper.refreshEntitlements();
+
+        final preference = user['preference'];
+        final hasPreference =
+            preference != null && preference.toString().trim().isNotEmpty;
+        final userName = user['full_name'] ?? user['name'] ?? 'User';
+
+        _go(
+          hasPreference
+              ? const DashboardScreen()
+              : PreferenceSelectionScreen(userName: userName.toString()),
+        );
+      } catch (_) {
+        final offlineDest =
+            await OfflineAuthService.instance.restoreOfflineDestination();
+        if (offlineDest != null) {
+          _go(offlineDest);
+          return;
+        }
         await ApiService.clearAuthSession();
         _go(_loggedOutHome);
-        return;
       }
-
-      final body = jsonDecode(profileRes.body);
-      if (body is! Map || body['success'] != true) {
-        await ApiService.clearAuthSession();
-        _go(_loggedOutHome);
-        return;
-      }
-
-      final userRaw = body['user'] ?? body['data'];
-      final user = userRaw is Map
-          ? Map<String, dynamic>.from(userRaw)
-          : <String, dynamic>{};
-      if (user.isEmpty) {
-        await ApiService.clearAuthSession();
-        _go(_loggedOutHome);
-        return;
-      }
-
-      AuthNavigationHelper.syncUserNotifier(user);
-      // Entitlements refresh is fire-and-forget
-      // ignore: unawaited_futures
-      AuthNavigationHelper.refreshEntitlements();
-
-      final preference = user['preference'];
-      final hasPreference =
-          preference != null && preference.toString().trim().isNotEmpty;
-      final userName = user['full_name'] ?? user['name'] ?? 'User';
-
-      _go(
-        hasPreference
-            ? const DashboardScreen()
-            : PreferenceSelectionScreen(userName: userName.toString()),
-      );
     } catch (_) {
+      try {
+        final offlineDest =
+            await OfflineAuthService.instance.restoreOfflineDestination();
+        if (offlineDest != null) {
+          _go(offlineDest);
+          return;
+        }
+      } catch (_) {}
       try {
         await ApiService.clearAuthSession();
       } catch (_) {}

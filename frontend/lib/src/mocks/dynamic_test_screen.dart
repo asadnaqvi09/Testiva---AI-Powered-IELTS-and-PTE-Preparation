@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/database/local_db.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/connectivity_service.dart';
+import '../../core/scoring/local_objective_scorer.dart';
 import '../../core/services/offline_audio_cache.dart';
 import '../../core/services/offline_sync_service.dart';
 import '../../core/services/user_notifier.dart';
@@ -56,6 +58,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
   bool _isAudioPlaying = false;
   bool _loadedFromCache = false;
   bool _isOfflineMode = false;
+  bool _unavailableOffline = false;
   String _draftKey = '';
   String _attemptLocalId = const Uuid().v4();
 
@@ -79,8 +82,10 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
 
       if (online) {
         try {
-          final response =
-              await ApiService.get('/content/test/${widget.testId}/runtime');
+          // Plan 3: cache objective keys for offline provisional scoring
+          final response = await ApiService.get(
+            '/content/test/${widget.testId}/runtime?offline_keys=true',
+          );
           if (response.statusCode == 200) {
             final body = jsonDecode(response.body) as Map<String, dynamic>;
             if (body['success'] == true) {
@@ -138,8 +143,22 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
         );
         return;
       }
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _unavailableOffline = !online;
+          _isOfflineMode = !online;
+        });
+      }
+      return;
     } catch (_) {}
-    if (mounted) setState(() => _isLoading = false);
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+        _unavailableOffline = true;
+      });
+    }
   }
 
   Future<void> _applyParsedRuntime(
@@ -600,6 +619,11 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
           localAudioPath = raw.localPath;
         }
 
+        final keepLocalPath = (audioUrl == null || audioUrl.isEmpty) &&
+            localAudioPath != null &&
+            localAudioPath.isNotEmpty &&
+            File(localAudioPath).existsSync();
+
         responses.add({
           'question_id': q.id,
           'user_answer': serialized,
@@ -607,28 +631,27 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
           if (wc > 0) 'word_count': wc,
           if (audioUrl != null && audioUrl.isNotEmpty)
             'audio_response_url': audioUrl,
-          if ((audioUrl == null || audioUrl.isEmpty) &&
-              localAudioPath != null &&
-              localAudioPath.isNotEmpty)
-            'local_audio_path': localAudioPath,
+          if (keepLocalPath) 'local_audio_path': localAudioPath,
         });
       }
 
+      // Plan 2: allow local recording offline — URL optional until sync upload
       final missingSpeaking = _questions.asMap().entries.where((e) {
         if (!e.value.isSpeaking) return false;
         final resp = responses[e.key];
         final url = resp['audio_response_url']?.toString() ?? '';
-        return url.isEmpty;
+        final local = resp['local_audio_path']?.toString() ?? '';
+        final hasLocal = local.isNotEmpty && File(local).existsSync();
+        return url.isEmpty && !hasLocal;
       }).length;
-      // This is a comment: block submit until speaking audio is recorded/uploaded
       if (missingSpeaking > 0 && mounted) {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('Speaking audio required'),
             content: Text(
-              '$missingSpeaking speaking answer(s) have no uploaded audio. '
-              'Record and upload each speaking response before submitting.',
+              '$missingSpeaking speaking answer(s) have no recording. '
+              'Record each speaking response before submitting.',
             ),
             actions: [
               ElevatedButton(
@@ -655,9 +678,26 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
       };
 
       final online = await ConnectivityService.instance.checkOnline();
-      if (online) {
+      final speakingNeedsOfflineQueue = responses.any((r) {
+        final url = r['audio_response_url']?.toString() ?? '';
+        final local = r['local_audio_path']?.toString() ?? '';
+        return url.isEmpty && local.isNotEmpty;
+      });
+
+      // Online submit only when every speaking clip already has a Cloudinary URL
+      if (online && !speakingNeedsOfflineQueue) {
         try {
-          final response = await ApiService.post('/progress/submit-test', body);
+          final onlineResponses = responses.map((r) {
+            final m = Map<String, dynamic>.from(r);
+            m.remove('local_audio_path');
+            return m;
+          }).toList();
+          final onlineBody = {
+            ...body,
+            'responses': onlineResponses,
+          };
+          final response =
+              await ApiService.post('/progress/submit-test', onlineBody);
           if (response.statusCode == 201 || response.statusCode == 202) {
             final resData = jsonDecode(response.body) as Map<String, dynamic>;
             if (resData['success'] == true) {
@@ -680,24 +720,45 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
       }
 
       final localId = const Uuid().v4();
+      Map<String, dynamic>? provisional;
+      try {
+        final cached =
+            await LocalDb.instance.getCachedTestRuntime(widget.testId);
+        final runtime = cached != null
+            ? cached['data'] as Map<String, dynamic>
+            : DemoMockRuntime.payloadFor(widget.testId);
+        if (runtime != null) {
+          provisional = LocalObjectiveScorer.scoreAttempt(
+            runtimePayload: runtime,
+            responses: responses,
+            testTitle: widget.testTitle,
+          );
+        }
+      } catch (_) {}
+
       await LocalDb.instance.saveOfflineAttempt(
         localId: localId,
         testId: widget.testId,
         testTitle: widget.testTitle,
+        userId: UserNotifier.notifier.value['id']?.toString(),
         clientStartedAt: body['client_started_at'] as String,
         clientCompletedAt: body['client_completed_at'] as String,
         payload: body,
+        provisionalResult: provisional,
       );
       await LocalDb.instance.clearInProgressDraft(_draftKey);
 
       if (ConnectivityService.instance.isOnline) {
-        unawaited(OfflineSyncService.instance.syncPendingAttempts());
+        unawaited(
+          OfflineSyncService.instance.syncPendingAttempts(includeFailed: true),
+        );
       }
 
       if (!mounted) return;
       _navigateToResults(
         localId: localId,
         isOfflineSaved: true,
+        provisionalResult: provisional,
       );
     } catch (e) {
       if (mounted) {
@@ -719,6 +780,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
     String? localId,
     bool pending = false,
     bool isOfflineSaved = false,
+    Map<String, dynamic>? provisionalResult,
   }) {
     unawaited(_stopListeningAudio());
     _countdownTimer?.cancel();
@@ -735,6 +797,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
           initialPending: pending,
           isOfflineSaved: isOfflineSaved,
           testTitle: testTitle,
+          provisionalResult: provisionalResult,
           onRetake: () {
             unawaited(LocalDb.instance.clearInProgressDraft(draftKey));
             Navigator.pushReplacement(
@@ -789,12 +852,40 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(
-              _loadedFromCache
-                  ? 'This test is not cached on your device yet.\nOpen it once while online to take it offline.'
-                  : 'No questions available for this test.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.secondaryText(context)),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  _unavailableOffline || _isOfflineMode
+                      ? Icons.cloud_off_outlined
+                      : Icons.quiz_outlined,
+                  size: 48,
+                  color: AppTheme.secondaryText(context),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _unavailableOffline || _isOfflineMode
+                      ? 'This test is not downloaded for offline use.'
+                      : 'No questions available for this test.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryText(context),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _unavailableOffline || _isOfflineMode
+                      ? 'Go to Mock Tests while online and tap “Download for offline”, then open this test again without internet.'
+                      : 'Try refreshing, or open the test once while connected so it can be cached.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    height: 1.4,
+                    color: AppTheme.secondaryText(context),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/database/local_db.dart';
 import '../../core/services/api_service.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/app_theme.dart';
@@ -13,6 +14,7 @@ class TestResultsScreen extends StatefulWidget {
   final bool initialPending;
   final bool isOfflineSaved;
   final String? testTitle;
+  final Map<String, dynamic>? provisionalResult;
   final VoidCallback onRetake;
   final VoidCallback onAllTestsPressed;
   final VoidCallback? onHomePressed;
@@ -23,6 +25,7 @@ class TestResultsScreen extends StatefulWidget {
     this.initialPending = false,
     this.isOfflineSaved = false,
     this.testTitle,
+    this.provisionalResult,
     required this.onRetake,
     required this.onAllTestsPressed,
     this.onHomePressed,
@@ -36,6 +39,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
   Map<String, dynamic>? _resultData;
   bool _isLoading = false;
   bool _isPending = false;
+  bool _isProvisional = false;
   Timer? _pollTimer;
   int _pollCount = 0;
   NotificationProvider? _notifProvider;
@@ -45,7 +49,9 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
   void initState() {
     super.initState();
     _isPending = widget.initialPending;
-    if (!widget.isOfflineSaved) {
+    if (widget.isOfflineSaved) {
+      unawaited(_loadProvisional());
+    } else {
       _fetchResults();
       if (_isPending) _startPolling();
     }
@@ -55,6 +61,21 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
         _notifProvider = context.read<NotificationProvider>();
         _notifProvider?.addListener(_onNotificationUpdate);
       } catch (_) {}
+    });
+  }
+
+  Future<void> _loadProvisional() async {
+    var data = widget.provisionalResult;
+    if (data == null && widget.attemptId.isNotEmpty) {
+      data = await LocalDb.instance.getProvisionalResult(widget.attemptId);
+    }
+    if (!mounted) return;
+    setState(() {
+      _resultData = data;
+      _isProvisional = data != null;
+      _isPending = data != null &&
+          ((data['module_stats'] as Map?)?['writing']?['pending'] == true ||
+              (data['module_stats'] as Map?)?['speaking']?['pending'] == true);
     });
   }
 
@@ -145,7 +166,8 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isOfflineSaved) {
+    // Offline submit with no provisional payload yet — waiting placeholder
+    if (widget.isOfflineSaved && _resultData == null && !_isLoading) {
       return Scaffold(
         appBar: AppBar(title: const Text('Test Saved Offline')),
         body: Padding(
@@ -165,21 +187,12 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Your answers are saved on this device. They will upload automatically when your connection is stable.',
+                'Your answers are saved on this device and will upload when online. Provisional Reading/Listening scores need a cached offline pack with answer keys.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.5,
                   color: Colors.grey.shade600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'You will receive a notification once your result is processed.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.grey.shade500,
                 ),
               ),
               const SizedBox(height: 32),
@@ -257,7 +270,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'Test Results',
+          _isProvisional ? 'Offline Results' : 'Test Results',
           style: TextStyle(
             color: AppTheme.primaryText(context),
             fontWeight: FontWeight.bold,
@@ -265,10 +278,11 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            icon: Icon(Icons.refresh, color: AppTheme.iconColor(context)),
-            onPressed: _fetchResults,
-          ),
+          if (!_isProvisional)
+            IconButton(
+              icon: Icon(Icons.refresh, color: AppTheme.iconColor(context)),
+              onPressed: _fetchResults,
+            ),
         ],
       ),
       body: SingleChildScrollView(
@@ -276,6 +290,30 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_isProvisional)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline, color: Color(0xFF1D4ED8), size: 20),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Unofficial offline score. Reading/Listening are graded on-device. Final bands update after sync.',
+                        style: TextStyle(fontSize: 13, color: Color(0xFF1E3A8A), height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (_isPending)
               Container(
                 width: double.infinity,
@@ -288,17 +326,22 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                 ),
                 child: Row(
                   children: [
-                    const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
+                    if (!_isProvisional)
+                      const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(Icons.cloud_off, size: 20, color: Colors.orange.shade800),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        _pollTimedOut
-                            ? 'Still evaluating… Tap refresh or open All Tests when the notification arrives.'
-                            : 'AI is evaluating your writing and speaking… usually finishes in about 2–6 minutes. Scores update automatically.',
+                        _isProvisional
+                            ? 'Writing/Speaking AI needs network. Connect to upload — you will get a notification when evaluation finishes.'
+                            : _pollTimedOut
+                                ? 'Still evaluating… Tap refresh or open All Tests when the notification arrives.'
+                                : 'AI is evaluating your writing and speaking… usually finishes in about 2–6 minutes. Scores update automatically.',
                         style: const TextStyle(
                           fontSize: 13,
                           color: Color(0xFF9A3412),
@@ -318,7 +361,11 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
               child: Column(
                 children: [
                   Text(
-                    _isPending ? 'PRELIMINARY SCORE' : 'ESTIMATED BAND SCORE',
+                    _isProvisional
+                        ? 'UNOFFICIAL OFFLINE BAND'
+                        : _isPending
+                            ? 'PRELIMINARY SCORE'
+                            : 'ESTIMATED BAND SCORE',
                     style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1),
                   ),
                   const SizedBox(height: 8),
@@ -465,8 +512,12 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (context, index) {
                   final q = reviewList[index] as Map<String, dynamic>;
+                  final section =
+                      (q['section_type']?.toString() ?? '').toLowerCase();
+                  final isAi =
+                      section == 'writing' || section == 'speaking';
+                  final hasGrade = q['is_correct'] != null;
                   final isCorrect = q['is_correct'] as bool? ?? false;
-                  final isAi = q['is_correct'] == null;
                   final userAns = _formatAnswer(q['your_answer']);
                   final typeRaw = q['sub_type']?.toString() ?? q['type']?.toString() ?? '';
                   final typeLabel = TestRuntimeParser.chipLabel(typeRaw.isNotEmpty ? typeRaw : (q['type']?.toString() ?? ''));
@@ -488,13 +539,27 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                               radius: 12,
                               backgroundColor: isAi
                                   ? const Color(0xFFFFF7ED)
-                                  : isCorrect
-                                      ? const Color(0xFFE6F4EA)
-                                      : const Color(0xFFFCE8E6),
+                                  : !hasGrade
+                                      ? const Color(0xFFF1F5F9)
+                                      : isCorrect
+                                          ? const Color(0xFFE6F4EA)
+                                          : const Color(0xFFFCE8E6),
                               child: Icon(
-                                isAi ? Icons.psychology : isCorrect ? Icons.check : Icons.close,
+                                isAi
+                                    ? Icons.psychology
+                                    : !hasGrade
+                                        ? Icons.remove
+                                        : isCorrect
+                                            ? Icons.check
+                                            : Icons.close,
                                 size: 14,
-                                color: isAi ? Colors.orange : isCorrect ? Colors.green : Colors.red,
+                                color: isAi
+                                    ? Colors.orange
+                                    : !hasGrade
+                                        ? Colors.blueGrey
+                                        : isCorrect
+                                            ? Colors.green
+                                            : Colors.red,
                               ),
                             ),
                             const SizedBox(width: 12),

@@ -65,13 +65,17 @@ syncQueue.process(async (job) => {
   let attemptId = job.data.attemptId || null;
   const client = await pool.connect();
   try {
+    // Plan 5: second-precision match + row lock to avoid duplicate offline creates
+    await client.query("BEGIN");
     const checkQuery = `
       SELECT id, status, sync_status 
       FROM test_attempts 
       WHERE user_id = $1::uuid 
         AND test_id = $2::uuid 
-        AND client_started_at = $3::timestamp
+        AND date_trunc('second', client_started_at) = date_trunc('second', $3::timestamptz)
+      ORDER BY created_at DESC
       LIMIT 1
+      FOR UPDATE
     `;
     const existingAttemptCheck = await client.query(checkQuery, [
       userId, 
@@ -80,18 +84,19 @@ syncQueue.process(async (job) => {
     ]);
     let attemptRecord = existingAttemptCheck.rows[0];
     if (attemptRecord && attemptRecord.sync_status === 'synced') {
+      await client.query("COMMIT");
       console.log(`[IDEMPOTENCY ALERT]: Attempt ${attemptRecord.id} already processed and synced. Skipping duplicate worker processing.`);
       client.release();
       return { success: true, attemptId: attemptRecord.id, status: "already_synced" };
     }
     if (!attemptRecord && !isOnlineAsyncHook) {
-      await client.query("BEGIN");
       const attempt = await Progress.startNewAttempt(
         {
           user_id: userId,
           test_id: testData.test_id,
           client_started_at: testData.client_started_at,
           is_offline: true,
+          allowParallelOffline: true,
         },
         client,
       );
@@ -135,6 +140,7 @@ syncQueue.process(async (job) => {
       await client.query("COMMIT");
     } else {
       attemptId = attemptRecord ? attemptRecord.id : attemptId;
+      await client.query("COMMIT");
       console.log(`[RESUMING WORKER]: Processing AI pipelines for attempt scope id: ${attemptId}`);
     }
     client.release();

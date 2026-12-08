@@ -6,13 +6,12 @@ import 'package:frontend/core/config/api_origin_resolver.dart';
 import 'package:frontend/core/config/app_config.dart';
 import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/core/database/local_db.dart';
-import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/auth_gate.dart';
 import 'package:frontend/core/services/connectivity_service.dart';
 import 'package:frontend/core/services/fcm_token_service.dart';
 import 'package:frontend/core/services/offline_sync_service.dart';
+import 'package:frontend/core/services/secure_session_store.dart';
 import 'package:frontend/core/services/user_profile_cache.dart';
-import 'package:frontend/core/services/user_notifier.dart';
 import 'package:frontend/providers/theme_provider.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/providers/feedback_provider.dart';
@@ -31,18 +30,20 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ConnectivityService.instance.initialize();
   await LocalDb.instance.database;
+  await SecureSessionStore.instance.migrateFromSharedPreferencesIfNeeded();
   await OfflineSyncService.instance.initialize();
   await ApiOriginResolver.resolve();
 
-  // Debug / hot-restart: do not auto-restore the previous JWT session so
-  // login is always required while developing. Release builds keep session.
+  // Plan 4: keep secure session across restarts (debug + release) for offline restore.
+  // Use in-app Logout to clear tokens. Passwords are never stored.
+  await UserProfileCache.hydrateNotifier();
   if (kDebugMode) {
-    await ApiService.clearAuthSession();
-    await UserProfileCache.clear();
-    UserNotifier.notifier.value = {};
-    debugPrint('[Testiva] debug session cleared — login required');
-  } else {
-    await UserProfileCache.hydrateNotifier();
+    final has = await SecureSessionStore.instance.hasAccessToken();
+    debugPrint(
+      has
+          ? '[Testiva] debug session present — AuthGate may restore offline'
+          : '[Testiva] debug — no session, login required',
+    );
   }
 
   debugPrint(

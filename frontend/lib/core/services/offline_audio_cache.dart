@@ -5,6 +5,32 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:frontend/core/database/local_db.dart';
 
+class AudioCacheProgress {
+  final int done;
+  final int total;
+  final String? currentUrl;
+
+  const AudioCacheProgress({
+    required this.done,
+    required this.total,
+    this.currentUrl,
+  });
+}
+
+class AudioCacheResult {
+  final int downloaded;
+  final int skipped;
+  final int failed;
+
+  const AudioCacheResult({
+    required this.downloaded,
+    required this.skipped,
+    required this.failed,
+  });
+
+  int get attempted => downloaded + skipped + failed;
+}
+
 /// Downloads listening audio while online so offline mocks can play locally.
 class OfflineAudioCache {
   OfflineAudioCache._();
@@ -29,32 +55,55 @@ class OfflineAudioCache {
     return urls;
   }
 
-  static Future<void> cacheFromRuntimePayload({
+  static Future<AudioCacheResult> cacheFromRuntimePayload({
     required String testId,
     required Map<String, dynamic> payload,
+    void Function(AudioCacheProgress)? onProgress,
   }) async {
-    final urls = extractAudioUrls(payload);
-    if (urls.isEmpty) return;
+    final urls = extractAudioUrls(payload).toList();
+    if (urls.isEmpty) {
+      return const AudioCacheResult(downloaded: 0, skipped: 0, failed: 0);
+    }
 
     Directory dir;
     try {
       dir = await getApplicationDocumentsDirectory();
     } catch (e) {
       debugPrint('[OfflineAudioCache] docs dir failed: $e');
-      return;
+      return AudioCacheResult(
+        downloaded: 0,
+        skipped: 0,
+        failed: urls.length,
+      );
     }
     final audioDir = Directory(p.join(dir.path, 'testiva_audio_cache'));
     if (!await audioDir.exists()) {
       await audioDir.create(recursive: true);
     }
 
-    for (final url in urls) {
+    var downloaded = 0;
+    var skipped = 0;
+    var failed = 0;
+
+    for (var i = 0; i < urls.length; i++) {
+      final url = urls[i];
+      onProgress?.call(AudioCacheProgress(
+        done: i,
+        total: urls.length,
+        currentUrl: url,
+      ));
       try {
         final existing = await LocalDb.instance.getCachedAudioPath(url);
-        if (existing != null && File(existing).existsSync()) continue;
+        if (existing != null && File(existing).existsSync()) {
+          skipped++;
+          continue;
+        }
 
         final response = await http.get(Uri.parse(url));
-        if (response.statusCode < 200 || response.statusCode >= 300) continue;
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          failed++;
+          continue;
+        }
 
         final ext = _extFromUrl(url);
         final hash = url.hashCode.toUnsigned(32).toRadixString(16);
@@ -65,10 +114,23 @@ class OfflineAudioCache {
           localPath: filePath,
           testId: testId,
         );
+        downloaded++;
       } catch (e) {
+        failed++;
         debugPrint('[OfflineAudioCache] skip $url: $e');
       }
     }
+
+    onProgress?.call(AudioCacheProgress(
+      done: urls.length,
+      total: urls.length,
+    ));
+
+    return AudioCacheResult(
+      downloaded: downloaded,
+      skipped: skipped,
+      failed: failed,
+    );
   }
 
   static Future<String?> resolvePlayableSource(String remoteUrl) async {

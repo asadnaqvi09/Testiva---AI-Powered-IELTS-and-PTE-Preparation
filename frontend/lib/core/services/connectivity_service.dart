@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:frontend/core/config/app_config.dart';
+import 'package:http/http.dart' as http;
 
 typedef ConnectivityCallback = void Function(bool isOnline);
 
@@ -31,6 +34,20 @@ class ConnectivityService {
     final results = await _connectivity.checkConnectivity();
     _isOnline = _resultsIndicateOnline(results);
     return _isOnline;
+  }
+
+  /// Plan 5: Wi‑Fi can be "online" without internet — ping API health.
+  Future<bool> hasReachableApi({Duration timeout = const Duration(seconds: 4)}) async {
+    if (!await checkOnline()) return false;
+    try {
+      final base = AppConfig.apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+      final uri = Uri.parse('$base/health');
+      final response = await http.get(uri).timeout(timeout);
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (e) {
+      debugPrint('[Connectivity] API unreachable: $e');
+      return false;
+    }
   }
 
   bool _resultsIndicateOnline(List<ConnectivityResult> results) {

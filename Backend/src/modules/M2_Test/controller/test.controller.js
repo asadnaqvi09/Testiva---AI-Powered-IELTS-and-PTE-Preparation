@@ -284,7 +284,15 @@ export const getTestRuntime = async (req, res) => {
     }
     const { id } = req.params;
     const adminReview = access.role === "admin" && req.query.admin_review === "true";
-    const cacheKey = adminReview ? `test:admin:${id}` : `test:runtime:${id}`;
+    // Plan 3: offline pack / provisional local scoring needs objective keys on device
+    const offlineKeys =
+      req.query.offline_keys === "true" || req.query.offline_keys === "1";
+    const includeCorrect = adminReview || offlineKeys;
+    const cacheKey = adminReview
+      ? `test:admin:${id}`
+      : offlineKeys
+        ? `test:runtime:keys:${id}`
+        : `test:runtime:${id}`;
     const cached = await cacheGetJson(cacheKey);
     if (cached) {
       if (!adminReview && !assertExamAccess(access, cached.exam_type)) {
@@ -304,7 +312,7 @@ export const getTestRuntime = async (req, res) => {
         data: { ...cachedOut, client_schema_version: cachedOut.client_schema_version || 1 },
       });
     }
-    const data = await testModel.getStructuredTest(id, { includeCorrect: adminReview });
+    const data = await testModel.getStructuredTest(id, { includeCorrect });
     if (!data) return res.status(404).json({ success: false, message: "Test not found" });
     if (access.role !== "admin") {
       if (!data.is_published) {

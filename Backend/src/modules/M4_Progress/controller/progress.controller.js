@@ -62,16 +62,119 @@ export const submitTest = async (req, res) => {
     const { error, value } = submitFullTestSchema.validate(req.body);
     if (error) return res.status(400).json({ success: false, message: error.details[0].message });
     if (value.is_offline) {
-      // This is a comment: Phase B budget consumed inside sync.worker (offline path)
-      const job = await addSyncJob({ userId, testData: value });
+      // Plan 5: durable attempt row + real attempt_id (avoids uploaded limbo)
+      const dedupeKey = `${userId}:${value.test_id}:${new Date(value.client_started_at).toISOString()}`;
+      let existing = await progressModel.findAttemptByClientStart(
+        userId,
+        value.test_id,
+        value.client_started_at,
+      );
+      if (existing?.sync_status === "synced") {
+        return res.status(200).json({
+          success: true,
+          message: "Offline attempt already synced",
+          data: {
+            status: "synced",
+            attempt_id: existing.id,
+            attemptId: existing.id,
+            test_id: value.test_id,
+            client_started_at: value.client_started_at,
+            dedupe_key: dedupeKey,
+            next_poll_after_ms: null,
+            poll_url: `/api/v1/progress/result/${existing.id}`,
+          },
+        });
+      }
+
+      let attemptId = existing?.id || null;
+      if (!attemptId) {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const attempt = await progressModel.startNewAttempt(
+            {
+              user_id: userId,
+              test_id: value.test_id,
+              client_started_at: value.client_started_at,
+              is_offline: true,
+              allowParallelOffline: true,
+            },
+            client,
+          );
+          attemptId = attempt.id;
+          for (const resp of value.responses) {
+            await progressModel.saveUserResponse(
+              {
+                attempt_id: attemptId,
+                question_id: resp.question_id,
+                user_answer: resp.user_answer,
+                audio_response_url: resp.audio_response_url ?? resp.audio_url ?? null,
+                time_spent_seconds: resp.time_spent_seconds ?? resp.time_taken_seconds ?? 0,
+                word_count: resp.word_count ?? 0,
+                client_created_at: resp.client_created_at || new Date(),
+              },
+              client,
+            );
+          }
+          const scoreMeta = await progressModel.getAttemptScoreMeta(attemptId, client);
+          const gradedResponses = await progressModel.getAttemptResponses(attemptId, client);
+          const computed = computeAttemptBandScores(gradedResponses, {
+            examType: scoreMeta.exam_type,
+            testCategory: scoreMeta.test_category,
+          });
+          await progressModel.finalizeAttempt(
+            attemptId,
+            {
+              overall_band_score: computed.overall_band_score,
+              reading_score: computed.reading_score,
+              listening_score: computed.listening_score,
+              writing_score: 0,
+              speaking_score: 0,
+              feedback: "Offline data received. Running AI evaluators…",
+              client_completed_at: value.client_completed_at,
+              status: "in_progress",
+              sync_status: "pending",
+            },
+            client,
+          );
+          await client.query("COMMIT");
+        } catch (err) {
+          await client.query("ROLLBACK");
+          // Race: another sync created the same client_started_at row
+          existing = await progressModel.findAttemptByClientStart(
+            userId,
+            value.test_id,
+            value.client_started_at,
+          );
+          if (!existing) throw err;
+          attemptId = existing.id;
+        } finally {
+          client.release();
+        }
+      }
+
+      const budget = await tryConsumeMockAiSlot(userId);
+      const job = await addSyncJob({
+        userId,
+        attemptId,
+        testData: value,
+        isOnlineAsyncHook: true,
+        mockAiAllowed: budget.allowed,
+      });
+      await bustUserTestCaches(userId);
       return res.status(202).json({
         success: true,
         message: "Offline data queued for sync",
         data: {
           status: "queued",
-          attempt_id: null,
+          attempt_id: attemptId,
+          attemptId,
           job_id: job?.id != null ? String(job.id) : null,
+          test_id: value.test_id,
+          client_started_at: value.client_started_at,
+          dedupe_key: dedupeKey,
           next_poll_after_ms: 4000,
+          poll_url: `/api/v1/progress/result/${attemptId}`,
         },
       });
     }

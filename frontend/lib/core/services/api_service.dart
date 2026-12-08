@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:frontend/core/config/api_origin_resolver.dart';
 import 'package:frontend/core/config/app_config.dart';
+import 'package:frontend/core/services/secure_session_store.dart';
 import 'package:frontend/core/services/user_notifier.dart';
+import 'package:frontend/core/services/user_profile_cache.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,13 +17,11 @@ class ApiService {
   static String get socketBaseUrl => AppConfig.apiOrigin;
 
   static Future<void> setToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('auth_token', token);
+    await SecureSessionStore.instance.setAccessToken(token);
   }
 
   static Future<void> setRefreshToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('refresh_token', token);
+    await SecureSessionStore.instance.setRefreshToken(token);
   }
 
   /// Backend login/google/refresh: `{ success, accessToken, refreshToken, user }`.
@@ -101,19 +101,22 @@ class ApiService {
     if (refresh != null && refresh.isNotEmpty) {
       await setRefreshToken(refresh);
     }
+    final user = userFromAuthPayload(payload);
+    final uid = user['id']?.toString();
+    if (uid != null && uid.isNotEmpty) {
+      await SecureSessionStore.instance.setSessionUserId(uid);
+    }
   }
 
   static Future<void> clearAuthSession() async {
+    await SecureSessionStore.instance.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
     await prefs.remove('refresh_token');
     await prefs.remove('token');
     await prefs.remove('user_data');
-    try {
-      // Avoid circular import issues at top-level in some analyzers —
-      // clear profile disk cache via dynamic import path below.
-      await prefs.remove('testiva_user_profile_cache_v1');
-    } catch (_) {}
+    await prefs.remove('saved_password');
+    await UserProfileCache.clear();
     UserNotifier.notifier.value = {};
   }
 
@@ -122,13 +125,11 @@ class ApiService {
   }
 
   static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('auth_token');
+    return SecureSessionStore.instance.getAccessToken();
   }
 
   static Future<String?> getRefreshToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('refresh_token');
+    return SecureSessionStore.instance.getRefreshToken();
   }
 
   static bool _isPublicAuthEndpoint(String endpoint) {

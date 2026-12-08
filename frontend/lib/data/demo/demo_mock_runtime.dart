@@ -38,6 +38,8 @@ class DemoMockRuntime {
                   'What percentage of global energy consumption is attributed to cities?',
               'passage_text': _passage,
               'options': ['50%', '60%', '70%', '80%'],
+              'marks': 1,
+              'correct_answer': '70%',
             },
             {
               'id': 'acbd6c96-b1e6-47ad-8b64-1ba3b2a4e60c',
@@ -47,6 +49,8 @@ class DemoMockRuntime {
                   'Singapore\'s "City in a Garden" initiative was launched before 2010.',
               'passage_text': _passage,
               'options': ['True', 'False', 'Not Given'],
+              'marks': 1,
+              'correct_answer': 'Not Given',
             },
             {
               'id': 'a4b3c856-db1f-45f3-9900-a72676fd5e18',
@@ -56,6 +60,8 @@ class DemoMockRuntime {
                   'Copenhagen\'s cycling infrastructure was funded primarily by private companies.',
               'passage_text': _passage,
               'options': ['True', 'False', 'Not Given'],
+              'marks': 1,
+              'correct_answer': 'Not Given',
             },
             {
               'id': 'a69746f3-7e50-4b02-a751-da555b6f6d26',
@@ -65,15 +71,19 @@ class DemoMockRuntime {
                   'The writer implies that new green building construction is always the most effective approach to reducing carbon emissions.',
               'passage_text': _passage,
               'options': ['Yes', 'No', 'Not Given'],
+              'marks': 1,
+              'correct_answer': 'Not Given',
             },
             {
               'id': '95749493-e4e7-4e95-a617-78862da1afc5',
               'question_type': 'short_answer',
               'sub_question_type': 'short_answer',
               'question_text':
-                  'According to the passage, what percentage of Singapore\'s buildings had Green Mark certification by 2023?',
+                  'According to the passage, cities account for approximately what percent of greenhouse gas emissions?',
               'passage_text': _passage,
               'options': <String>[],
+              'marks': 1,
+              'correct_answer': '60',
             },
           ],
         },

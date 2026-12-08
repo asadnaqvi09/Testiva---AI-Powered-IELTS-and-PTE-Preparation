@@ -6,6 +6,7 @@ import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/core/utils/validators.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/auth_navigation_helper.dart';
+import 'package:frontend/core/services/connectivity_service.dart';
 import 'package:frontend/widgets/app_button.dart';
 import 'package:frontend/widgets/custom_textfield.dart';
 import '../../forgot_password/forgot_password_screen.dart';
@@ -56,6 +57,15 @@ class _LoginFormState extends State<LoginForm> {
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) {
       setState(() => _errorMessage = 'Please fill in all fields to continue.');
+      return;
+    }
+
+    final online = await ConnectivityService.instance.checkOnline();
+    if (!online) {
+      setState(() {
+        _errorMessage =
+            'You are offline. First sign-in needs internet. If you signed in before on this device, close and reopen the app to restore your secure session — passwords are never stored.';
+      });
       return;
     }
 

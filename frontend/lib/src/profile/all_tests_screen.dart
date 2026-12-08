@@ -4,6 +4,8 @@ import 'package:frontend/core/database/local_db.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/connectivity_service.dart';
 import 'package:frontend/core/services/offline_sync_service.dart';
+import 'package:frontend/core/services/secure_session_store.dart';
+import 'package:frontend/core/services/user_notifier.dart';
 import 'package:frontend/src/mocks/test_results_screen.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:intl/intl.dart';
@@ -61,8 +63,12 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
         } catch (_) {}
       }
 
-      final localAttempts = await LocalDb.instance.getAllLocalAttempts();
-      final failed = await LocalDb.instance.getFailedAttempts();
+      final userId = UserNotifier.notifier.value['id']?.toString() ??
+          await SecureSessionStore.instance.getSessionUserId();
+      final localAttempts =
+          await LocalDb.instance.getAllLocalAttempts(userId: userId);
+      final failed =
+          await LocalDb.instance.getFailedAttempts(userId: userId);
 
       for (final row in localAttempts) {
         final syncStatus = row['sync_status'] as String? ?? 'pending';
@@ -142,7 +148,15 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
     if (syncStatus == 'pending') return 'offline_pending';
     if (syncStatus == 'failed') return 'failed';
     if (syncStatus == 'uploaded') {
-      return serverRow?['status']?.toString() ?? 'pending';
+      // Plan 5: keep distinct "uploaded" until server_attempt_id links
+      final serverStatus = serverRow?['status']?.toString();
+      if (serverStatus == 'completed' || serverStatus == 'synced') {
+        return 'completed';
+      }
+      if (serverStatus == 'in_progress' || serverStatus == 'pending') {
+        return 'pending';
+      }
+      return 'uploaded';
     }
     if (syncStatus == 'synced') {
       return serverRow?['status']?.toString() ?? 'completed';
@@ -202,13 +216,17 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
   }
 
   void _openItem(_TestHistoryItem item) {
-    if (item.status == 'offline_pending') {
+    if (item.status == 'offline_pending' || item.status == 'uploaded') {
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => TestResultsScreen(
-            attemptId: item.localId ?? item.id,
-            isOfflineSaved: true,
+            // Prefer server id when linked; else local provisional
+            attemptId: item.isLocalOnly
+                ? (item.localId ?? item.id)
+                : item.id,
+            isOfflineSaved: item.isLocalOnly,
+            initialPending: !item.isLocalOnly,
             testTitle: item.testTitle,
             onRetake: () => Navigator.pop(context),
             onAllTestsPressed: () => Navigator.pop(context),
@@ -236,7 +254,7 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
     if (item.isLocalOnly) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Result is still uploading. Check back shortly.'),
+          content: Text('Result is still uploading. Pull to refresh or tap Retry.'),
         ),
       );
       return;
@@ -320,7 +338,8 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
                   : RefreshIndicator(
                       onRefresh: () async {
                         if (ConnectivityService.instance.isOnline) {
-                          await OfflineSyncService.instance.syncPendingAttempts();
+                          await OfflineSyncService.instance
+                              .syncPendingAttempts(includeFailed: true);
                         }
                         await _loadHistory();
                       },
@@ -433,7 +452,7 @@ class _SyncStatusBanner extends StatelessWidget {
           Expanded(
             child: Text(
               online
-                  ? parts.join(' · ')
+                  ? '${parts.join(' · ')} · pull to refresh sync'
                   : 'Offline · ${parts.isEmpty ? 'no local uploads' : parts.join(' · ')}',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
@@ -475,15 +494,17 @@ class _HistoryCard extends StatelessWidget {
       case 'offline_pending':
         return 'Pending sync';
       case 'pending':
-        return 'Evaluating';
+        return 'AI evaluating';
       case 'uploaded':
-        return 'Uploaded · awaiting results';
+        return 'Uploaded · linking results';
       case 'failed':
-        return 'Upload failed';
+        return 'Upload failed — retry';
       case 'synced':
         return 'Synced';
       case 'completed':
         return 'Completed';
+      case 'in_progress':
+        return 'Processing';
       default:
         return item.status;
     }

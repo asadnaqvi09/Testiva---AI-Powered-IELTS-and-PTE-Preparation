@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -128,9 +129,14 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
 
   Future<void> _startRecording() async {
     try {
-      final dir = await getTemporaryDirectory();
+      // Plan 2: durable dir — temp can be wiped before offline sync uploads
+      final docs = await getApplicationDocumentsDirectory();
+      final audioDir = Directory(p.join(docs.path, 'testiva_speaking_audio'));
+      if (!await audioDir.exists()) {
+        await audioDir.create(recursive: true);
+      }
       final path = p.join(
-        dir.path,
+        audioDir.path,
         'speaking_${widget.question.id}_${DateTime.now().millisecondsSinceEpoch}.m4a',
       );
       await _recorder.start(
@@ -200,7 +206,7 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
         setState(() {
           _phase = _Phase.done;
           _error =
-              'Saved locally. Will retry upload on submit (needs connection).';
+              'Saved on this device. Will upload when you are back online.';
         });
       }
     } catch (_) {
@@ -208,7 +214,7 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
       setState(() {
         _phase = _Phase.done;
         _error =
-            'Saved locally. Will retry upload on submit (needs connection).';
+            'Saved on this device. Will upload when you are back online.';
       });
     }
   }

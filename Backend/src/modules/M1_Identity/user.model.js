@@ -423,8 +423,9 @@ export const getUserHistoricalResults = async (userId) => {
   const result = await pool.query(
     `SELECT ta.id AS attempt_id, ta.test_id, t.title AS test_title, t.exam_type,
             ta.overall_band_score, ta.reading_score, ta.listening_score, 
-            ta.writing_score, ta.speaking_score, ta.feedback, ta.status, 
-            ta.created_at, ta.client_completed_at,
+            ta.writing_score, ta.speaking_score, ta.feedback, ta.status,
+            ta.sync_status, ta.is_offline,
+            ta.created_at, ta.client_started_at, ta.client_completed_at,
             af.task_response_score, af.coherence_cohesion_score, 
             af.lexical_resource_score, af.grammatical_range_score,
             af.detailed_analysis, af.improvement_suggestions

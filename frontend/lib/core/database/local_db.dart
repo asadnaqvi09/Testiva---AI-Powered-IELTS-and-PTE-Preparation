@@ -17,13 +17,17 @@ class LocalDb {
     final dbPath = await getDatabasesPath();
     return openDatabase(
       join(dbPath, 'testiva_offline.db'),
-      version: 5,
+      version: 9,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createAudioCacheTable(db);
         await _createInProgressDraftsTable(db);
         await _createPrepCacheTables(db);
         await _createCommunityDraftsTable(db);
+        await _createOfflinePacksTable(db);
+        await _ensureProvisionalColumn(db);
+        await _ensureAttemptUserIdColumn(db);
+        await _ensureSyncJobIdColumn(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -37,6 +41,18 @@ class LocalDb {
         }
         if (oldVersion < 5) {
           await _createCommunityDraftsTable(db);
+        }
+        if (oldVersion < 6) {
+          await _createOfflinePacksTable(db);
+        }
+        if (oldVersion < 7) {
+          await _ensureProvisionalColumn(db);
+        }
+        if (oldVersion < 8) {
+          await _ensureAttemptUserIdColumn(db);
+        }
+        if (oldVersion < 9) {
+          await _ensureSyncJobIdColumn(db);
         }
       },
     );
@@ -69,6 +85,50 @@ class LocalDb {
         created_at TEXT NOT NULL
       )
     ''');
+  }
+
+  // This is a comment: Plan 1 — offline pack download metadata per exam track
+  Future<void> _createOfflinePacksTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS offline_packs (
+        exam_type TEXT PRIMARY KEY,
+        test_ids_json TEXT NOT NULL,
+        cached_count INTEGER NOT NULL DEFAULT 0,
+        audio_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'idle',
+        last_error TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  // Plan 3 — unofficial offline result JSON
+  Future<void> _ensureProvisionalColumn(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE offline_attempts ADD COLUMN provisional_json TEXT',
+      );
+    } catch (_) {
+      // Column already exists on fresh creates after v7 templates
+    }
+  }
+
+  // Plan 4 — scope offline attempts per account on shared devices
+  Future<void> _ensureAttemptUserIdColumn(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE offline_attempts ADD COLUMN user_id TEXT',
+      );
+    } catch (_) {}
+  }
+
+  // Plan 5 — Bull job id for unresolved uploaded attempts
+  Future<void> _ensureSyncJobIdColumn(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE offline_attempts ADD COLUMN sync_job_id TEXT',
+      );
+    } catch (_) {}
   }
 
   Future<void> cachePrepLessons({
@@ -328,6 +388,76 @@ class LocalDb {
     };
   }
 
+  Future<bool> hasCachedTestRuntime(String testId) async {
+    final db = await database;
+    final rows = await db.query(
+      'cached_tests',
+      columns: ['test_id'],
+      where: 'test_id = ?',
+      whereArgs: [testId],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<Set<String>> getCachedTestIds() async {
+    final db = await database;
+    final rows = await db.query('cached_tests', columns: ['test_id']);
+    return rows
+        .map((r) => r['test_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+  }
+
+  Future<void> saveOfflinePackMeta({
+    required String examType,
+    required List<String> testIds,
+    required int cachedCount,
+    required int audioCount,
+    required String status,
+    String? lastError,
+  }) async {
+    final db = await database;
+    await db.insert(
+      'offline_packs',
+      {
+        'exam_type': examType,
+        'test_ids_json': jsonEncode(testIds),
+        'cached_count': cachedCount,
+        'audio_count': audioCount,
+        'status': status,
+        'last_error': lastError,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<Map<String, dynamic>?> getOfflinePackMeta(String examType) async {
+    final db = await database;
+    final rows = await db.query(
+      'offline_packs',
+      where: 'exam_type = ?',
+      whereArgs: [examType],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final decoded = jsonDecode(row['test_ids_json'] as String);
+    final ids = decoded is List
+        ? decoded.map((e) => e.toString()).toList()
+        : <String>[];
+    return {
+      'exam_type': row['exam_type'],
+      'test_ids': ids,
+      'cached_count': row['cached_count'] as int? ?? 0,
+      'audio_count': row['audio_count'] as int? ?? 0,
+      'status': row['status']?.toString() ?? 'idle',
+      'last_error': row['last_error']?.toString(),
+      'updated_at': row['updated_at']?.toString(),
+    };
+  }
+
   // clean and optimized code — listening audio for offline playback
   Future<void> saveCachedAudio({
     required String remoteUrl,
@@ -393,9 +523,11 @@ class LocalDb {
     required String testId,
     required String testTitle,
     String? examType,
+    String? userId,
     required String clientStartedAt,
     required String clientCompletedAt,
     required Map<String, dynamic> payload,
+    Map<String, dynamic>? provisionalResult,
   }) async {
     final db = await database;
     await db.insert('offline_attempts', {
@@ -403,9 +535,12 @@ class LocalDb {
       'test_id': testId,
       'test_title': testTitle,
       'exam_type': examType,
+      'user_id': userId,
       'client_started_at': clientStartedAt,
       'client_completed_at': clientCompletedAt,
       'payload_json': jsonEncode(payload),
+      'provisional_json':
+          provisionalResult == null ? null : jsonEncode(provisionalResult),
       'sync_status': 'pending',
       'server_attempt_id': null,
       'created_at': DateTime.now().toIso8601String(),
@@ -413,8 +548,34 @@ class LocalDb {
     return localId;
   }
 
-  Future<List<Map<String, dynamic>>> getPendingAttempts() async {
+  Future<Map<String, dynamic>?> getProvisionalResult(String localId) async {
     final db = await database;
+    final rows = await db.query(
+      'offline_attempts',
+      columns: ['provisional_json'],
+      where: 'local_id = ?',
+      whereArgs: [localId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final raw = rows.first['provisional_json']?.toString();
+    if (raw == null || raw.isEmpty) return null;
+    final decoded = jsonDecode(raw);
+    return decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : null;
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingAttempts({String? userId}) async {
+    final db = await database;
+    if (userId != null && userId.isNotEmpty) {
+      return db.query(
+        'offline_attempts',
+        where: "sync_status = 'pending' AND user_id = ?",
+        whereArgs: [userId],
+        orderBy: 'created_at DESC',
+      );
+    }
     return db.query(
       'offline_attempts',
       where: "sync_status = 'pending'",
@@ -422,18 +583,54 @@ class LocalDb {
     );
   }
 
-  Future<List<Map<String, dynamic>>> getAllLocalAttempts() async {
+  Future<List<Map<String, dynamic>>> getAllLocalAttempts({String? userId}) async {
     final db = await database;
+    if (userId != null && userId.isNotEmpty) {
+      return db.query(
+        'offline_attempts',
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        orderBy: 'created_at DESC',
+      );
+    }
     return db.query('offline_attempts', orderBy: 'created_at DESC');
   }
 
-  Future<void> markAttemptUploaded(String localId) async {
+  Future<void> markAttemptUploaded(
+    String localId, {
+    String? syncJobId,
+  }) async {
     final db = await database;
     await db.update(
       'offline_attempts',
-      {'sync_status': 'uploaded'},
+      {
+        'sync_status': 'uploaded',
+        if (syncJobId != null && syncJobId.isNotEmpty) 'sync_job_id': syncJobId,
+      },
       where: 'local_id = ?',
       whereArgs: [localId],
+    );
+  }
+
+  /// Uploaded to API but not yet linked to server_attempt_id.
+  Future<List<Map<String, dynamic>>> getUploadedUnresolvedAttempts({
+    String? userId,
+  }) async {
+    final db = await database;
+    if (userId != null && userId.isNotEmpty) {
+      return db.query(
+        'offline_attempts',
+        where:
+            "sync_status = 'uploaded' AND user_id = ? AND (server_attempt_id IS NULL OR server_attempt_id = '')",
+        whereArgs: [userId],
+        orderBy: 'created_at DESC',
+      );
+    }
+    return db.query(
+      'offline_attempts',
+      where:
+          "sync_status = 'uploaded' AND (server_attempt_id IS NULL OR server_attempt_id = '')",
+      orderBy: 'created_at DESC',
     );
   }
 
@@ -463,6 +660,20 @@ class LocalDb {
     );
   }
 
+  /// Persist payload updates (e.g. speaking URLs after local upload) before re-sync.
+  Future<void> updateOfflineAttemptPayload({
+    required String localId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final db = await database;
+    await db.update(
+      'offline_attempts',
+      {'payload_json': jsonEncode(payload)},
+      where: 'local_id = ?',
+      whereArgs: [localId],
+    );
+  }
+
   Future<Map<String, dynamic>?> getAttemptByLocalId(String localId) async {
     final db = await database;
     final rows = await db.query(
@@ -475,8 +686,16 @@ class LocalDb {
     return rows.first;
   }
 
-  Future<List<Map<String, dynamic>>> getFailedAttempts() async {
+  Future<List<Map<String, dynamic>>> getFailedAttempts({String? userId}) async {
     final db = await database;
+    if (userId != null && userId.isNotEmpty) {
+      return db.query(
+        'offline_attempts',
+        where: "sync_status = 'failed' AND user_id = ?",
+        whereArgs: [userId],
+        orderBy: 'created_at DESC',
+      );
+    }
     return db.query(
       'offline_attempts',
       where: "sync_status = 'failed'",
@@ -484,8 +703,17 @@ class LocalDb {
     );
   }
 
-  Future<void> resetFailedAttempts() async {
+  Future<void> resetFailedAttempts({String? userId}) async {
     final db = await database;
+    if (userId != null && userId.isNotEmpty) {
+      await db.update(
+        'offline_attempts',
+        {'sync_status': 'pending'},
+        where: "sync_status = 'failed' AND user_id = ?",
+        whereArgs: [userId],
+      );
+      return;
+    }
     await db.update(
       'offline_attempts',
       {'sync_status': 'pending'},

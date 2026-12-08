@@ -1,18 +1,46 @@
 import pool from "../../../config/db.js";
 import { scoreObjectiveQuestion } from "../../M6_AI/evaluators/objective.grade.js";
 
+export const findAttemptByClientStart = async (
+  userId,
+  testId,
+  clientStartedAt,
+  client = pool,
+) => {
+  const result = await client.query(
+    `SELECT id, status, sync_status, client_started_at
+     FROM test_attempts
+     WHERE user_id = $1::uuid
+       AND test_id = $2::uuid
+       AND date_trunc('second', client_started_at) = date_trunc('second', $3::timestamptz)
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [userId, testId, clientStartedAt],
+  );
+  return result.rows[0] || null;
+};
+
 export const startNewAttempt = async (data, client = pool) => {
-  const { user_id, test_id, client_started_at, is_offline = false } = data;
+  const {
+    user_id,
+    test_id,
+    client_started_at,
+    is_offline = false,
+    // Plan 5: offline sync may create while a prior AI job is still in_progress
+    allowParallelOffline = false,
+  } = data;
   const dbClient = client === pool ? await pool.connect() : client;
   try {
     if (client === pool) await dbClient.query("BEGIN");
-    const existing = await dbClient.query(
-      `SELECT id FROM test_attempts WHERE user_id = $1::uuid AND test_id = $2::uuid AND status = 'in_progress' LIMIT 1`,
-      [user_id, test_id],
-    );
-    if (existing.rows.length > 0) {
-      if (client === pool) await dbClient.query("ROLLBACK");
-      throw new Error("Test already in progress. Resume or abandon existing attempt.");
+    if (!allowParallelOffline) {
+      const existing = await dbClient.query(
+        `SELECT id FROM test_attempts WHERE user_id = $1::uuid AND test_id = $2::uuid AND status = 'in_progress' LIMIT 1`,
+        [user_id, test_id],
+      );
+      if (existing.rows.length > 0) {
+        if (client === pool) await dbClient.query("ROLLBACK");
+        throw new Error("Test already in progress. Resume or abandon existing attempt.");
+      }
     }
     const result = await dbClient.query(
       `INSERT INTO test_attempts (user_id, test_id, client_started_at, is_offline, status, sync_status)
