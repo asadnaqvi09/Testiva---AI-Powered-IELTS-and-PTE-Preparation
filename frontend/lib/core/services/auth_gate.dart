@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/services/auth_navigation_helper.dart';
 import 'package:frontend/core/services/connectivity_service.dart';
 import 'package:frontend/core/services/offline_auth_service.dart';
 import 'package:frontend/core/services/secure_session_store.dart';
-import 'package:frontend/src/auth/auth_screen.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/dashboard/dashboard_screen.dart';
 import 'package:frontend/src/onboarding/onboarding_screen.dart';
@@ -15,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Cold start gate:
 /// 1) Online + valid JWT → refresh → Dashboard / Preference
 /// 2) Offline + cached session (secure tokens + profile) → Dashboard
-/// 3) No session → Login (debug) or Onboarding (release)
+/// 3) No session → Onboarding
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -38,9 +36,7 @@ class _AuthGateState extends State<AuthGate> {
     _bootstrap();
   }
 
-  Widget get _loggedOutHome => kDebugMode
-      ? const AuthScreen(startOnLogin: true, allowBack: false)
-      : const OnboardingScreen();
+  Widget get _loggedOutHome => const OnboardingScreen();
 
   Future<void> _bootstrap() async {
     try {
