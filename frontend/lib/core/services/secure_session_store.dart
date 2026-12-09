@@ -12,9 +12,7 @@ class SecureSessionStore {
   static const _userIdKey = 'testiva_session_user_id';
   static const _migratedKey = 'testiva_secure_session_migrated_v1';
 
-  final FlutterSecureStorage _storage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
-  );
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   Future<void> migrateFromSharedPreferencesIfNeeded() async {
     try {

@@ -8,6 +8,7 @@ import 'package:frontend/core/services/secure_session_store.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/dashboard/dashboard_screen.dart';
 import 'package:frontend/src/onboarding/onboarding_screen.dart';
+import 'package:frontend/widgets/brand_mark.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Cold start gate:
@@ -163,7 +164,21 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     if (_loading || _destination == null) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        backgroundColor: Colors.white,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BrandMark(markSize: 56, fontSize: 28),
+              SizedBox(height: 28),
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            ],
+          ),
+        ),
       );
     }
     return _destination!;
