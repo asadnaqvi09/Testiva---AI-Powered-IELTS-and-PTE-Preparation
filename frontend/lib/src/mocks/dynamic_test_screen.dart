@@ -363,8 +363,43 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
   Future<void> _leaveTest() async {
     if (_isSubmitting) return;
     await _stopListeningAudio();
-    _countdownTimer?.cancel();
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+
+    final shouldSubmit = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Leave test?',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Going back will submit your answers for scoring and AI evaluation. '
+          'Do you want to submit and leave?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0066F5),
+            ),
+            child: const Text(
+              'Submit & Leave',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldSubmit == true && mounted) {
+      await _submitTest();
+    }
   }
 
   RuntimeSectionInfo? get _currentSection {
@@ -706,10 +741,25 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
               final status =
                   (resData['data'] as Map?)?['status']?.toString() ?? 'completed';
               await LocalDb.instance.clearInProgressDraft(_draftKey);
+              // Mirror online attempt so All Tests still lists it if /user/results 403s
+              if (attemptId.isNotEmpty) {
+                try {
+                  await LocalDb.instance.saveSyncedAttemptMirror(
+                    localId: const Uuid().v4(),
+                    serverAttemptId: attemptId,
+                    testId: widget.testId,
+                    testTitle: widget.testTitle,
+                    userId: UserNotifier.notifier.value['id']?.toString(),
+                    clientStartedAt: body['client_started_at'] as String,
+                    clientCompletedAt: body['client_completed_at'] as String,
+                    payload: onlineBody,
+                  );
+                } catch (_) {}
+              }
               if (!mounted) return;
               _navigateToResults(
                 attemptId: attemptId,
-                pending: status == 'pending',
+                pending: status == 'pending' || status == 'in_progress',
               );
               return;
             }
@@ -896,12 +946,11 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
     final nextColor = AppTheme.isDark(context) ? Colors.blueAccent : const Color(0xFF0066F5);
 
     return PopScope(
-      canPop: !_isSubmitting,
+      // Block free back while the attempt is in progress (system/gesture/AppBar).
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) {
-          unawaited(_stopListeningAudio());
-          return;
-        }
+        if (didPop) return;
+        if (_isSubmitting) return;
         await _leaveTest();
       },
       child: Scaffold(

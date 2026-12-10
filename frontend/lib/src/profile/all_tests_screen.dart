@@ -34,6 +34,35 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
     _loadHistory();
   }
 
+  /// Prefer /user/results; fall back to /progress/my-attempts if role gate 403s.
+  Future<void> _fetchServerHistory(
+    Map<String, Map<String, dynamic>> serverByAttemptId,
+  ) async {
+    Future<bool> ingest(String path) async {
+      try {
+        final response = await ApiService.get(path);
+        if (response.statusCode != 200) return false;
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        if (body['success'] != true) return false;
+        for (final raw in body['data'] as List? ?? []) {
+          final map = Map<String, dynamic>.from(raw as Map);
+          final attemptId = map['attempt_id']?.toString() ?? '';
+          if (attemptId.isNotEmpty) {
+            serverByAttemptId[attemptId] = map;
+          }
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    final ok = await ingest('/user/results');
+    if (!ok) {
+      await ingest('/progress/my-attempts');
+    }
+  }
+
   Future<void> _loadHistory() async {
     setState(() {
       _loading = true;
@@ -46,21 +75,7 @@ class _AllTestsScreenState extends State<AllTestsScreen> {
       final linkedServerIds = <String>{};
 
       if (ConnectivityService.instance.isOnline) {
-        try {
-          final response = await ApiService.get('/user/results');
-          if (response.statusCode == 200) {
-            final body = jsonDecode(response.body) as Map<String, dynamic>;
-            if (body['success'] == true) {
-              for (final raw in body['data'] as List? ?? []) {
-                final map = Map<String, dynamic>.from(raw as Map);
-                final attemptId = map['attempt_id']?.toString() ?? '';
-                if (attemptId.isNotEmpty) {
-                  serverByAttemptId[attemptId] = map;
-                }
-              }
-            }
-          }
-        } catch (_) {}
+        await _fetchServerHistory(serverByAttemptId);
       }
 
       final userId = UserNotifier.notifier.value['id']?.toString() ??

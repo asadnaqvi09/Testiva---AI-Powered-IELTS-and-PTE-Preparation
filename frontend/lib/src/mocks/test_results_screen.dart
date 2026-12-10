@@ -156,12 +156,43 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
     return 0;
   }
 
-  String _formatAnswer(dynamic ans) {
-    if (ans == null) return '';
-    if (ans is String) return ans;
-    if (ans is Map && ans['text_essay'] != null) return ans['text_essay'].toString();
+  String _formatAnswer(dynamic ans, {String? audioUrl, String? sectionType}) {
+    final section = (sectionType ?? '').toLowerCase();
+    final hasAudio = audioUrl != null && audioUrl.trim().isNotEmpty;
+
+    if (ans == null) {
+      if (section == 'speaking' && hasAudio) return 'Audio recorded';
+      return '';
+    }
+    if (ans is String) {
+      final text = ans.trim();
+      if (text.isNotEmpty) return text;
+      if (section == 'speaking' && hasAudio) return 'Audio recorded';
+      return '';
+    }
+    if (ans is Map) {
+      final essay = ans['text_essay'];
+      if (essay != null && essay.toString().trim().isNotEmpty) {
+        return essay.toString();
+      }
+      final transcript = ans['transcript'] ?? ans['text'] ?? ans['answer'];
+      if (transcript != null && transcript.toString().trim().isNotEmpty) {
+        return transcript.toString();
+      }
+      // Speaking submits `{}` with audio in audio_response_url — don't show "{}"
+      if (section == 'speaking' || hasAudio) {
+        return hasAudio ? 'Audio recorded' : 'Recording submitted';
+      }
+      if (ans.isEmpty) return '';
+      return ans.toString();
+    }
     if (ans is List) return ans.join(', ');
-    return ans.toString();
+    final asText = ans.toString().trim();
+    if (asText == '{}' || asText == 'null') {
+      if (section == 'speaking' && hasAudio) return 'Audio recorded';
+      return '';
+    }
+    return asText;
   }
 
   @override
@@ -233,12 +264,19 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
     final double bandScore = _parseDouble(mainInfo['band_score']);
     final int correctCount = _parseInt(stats['correct_answers']);
     final int totalQuestions = _parseInt(stats['total_questions']);
-    final int incorrectCount = totalQuestions - correctCount;
+    final int objectiveTotal = stats['objective_total'] != null
+        ? _parseInt(stats['objective_total'])
+        : totalQuestions;
+    final int incorrectCount = stats['incorrect_answers'] != null
+        ? _parseInt(stats['incorrect_answers'])
+        : (objectiveTotal - correctCount).clamp(0, objectiveTotal).toInt();
     final int marksObtained = _parseInt(stats['marks_obtained']);
     final int totalMarks = _parseInt(stats['total_marks']);
     final String accuracyString = stats['accuracy']?.toString() ?? '0%';
     final String marksString = totalMarks > 0 ? '$marksObtained/$totalMarks' : '$marksObtained';
-    final double accuracyValue = totalQuestions > 0 ? correctCount / totalQuestions : 0.0;
+    final double accuracyValue =
+        objectiveTotal > 0 ? correctCount / objectiveTotal : 0.0;
+    final bool showObjectiveStats = objectiveTotal > 0;
 
     final double rScore = _parseDouble(scoresBreakdown['reading']);
     final double lScore = _parseDouble(scoresBreakdown['listening']);
@@ -383,19 +421,32 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white70, fontSize: 13),
                   ),
-                  const SizedBox(height: 20),
-                  const Divider(color: Colors.white24, height: 1),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _buildScoreStat('$correctCount', 'Correct'),
-                      Container(height: 30, width: 1, color: Colors.white24),
-                      _buildScoreStat('$incorrectCount', 'Incorrect'),
-                      Container(height: 30, width: 1, color: Colors.white24),
-                      _buildScoreStat(marksString, 'Marks'),
-                    ],
-                  ),
+                  if (showObjectiveStats) ...[
+                    const SizedBox(height: 20),
+                    const Divider(color: Colors.white24, height: 1),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _buildScoreStat('$correctCount', 'Correct'),
+                        Container(height: 30, width: 1, color: Colors.white24),
+                        _buildScoreStat('$incorrectCount', 'Incorrect'),
+                        Container(height: 30, width: 1, color: Colors.white24),
+                        _buildScoreStat(marksString, 'Marks'),
+                      ],
+                    ),
+                  ] else if (_isPending) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Objective marks appear after Reading/Listening items are graded. Writing/Speaking use AI bands.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -454,7 +505,13 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (totalQuestions > 0) _buildBreakdownRow('Accuracy', accuracyValue, accuracyString, Colors.blue),
+                  if (showObjectiveStats)
+                    _buildBreakdownRow(
+                      'Accuracy',
+                      accuracyValue,
+                      accuracyString,
+                      Colors.blue,
+                    ),
                 ],
               ),
             ),
@@ -518,7 +575,12 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                       section == 'writing' || section == 'speaking';
                   final hasGrade = q['is_correct'] != null;
                   final isCorrect = q['is_correct'] as bool? ?? false;
-                  final userAns = _formatAnswer(q['your_answer']);
+                  final audioUrl = q['audio_response_url']?.toString();
+                  final userAns = _formatAnswer(
+                    q['your_answer'],
+                    audioUrl: audioUrl,
+                    sectionType: section,
+                  );
                   final typeRaw = q['sub_type']?.toString() ?? q['type']?.toString() ?? '';
                   final typeLabel = TestRuntimeParser.chipLabel(typeRaw.isNotEmpty ? typeRaw : (q['type']?.toString() ?? ''));
 
@@ -611,9 +673,32 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                         const SizedBox(height: 12),
                         const Divider(height: 1),
                         const SizedBox(height: 8),
-                        Text(
-                          'Your response: ${userAns.trim().isNotEmpty ? userAns : "Not answered"}',
-                          style: TextStyle(color: userAns.trim().isNotEmpty ? Colors.grey.shade700 : Colors.red.shade400, fontSize: 12, fontWeight: FontWeight.w600),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (section == 'speaking' &&
+                                audioUrl != null &&
+                                audioUrl.trim().isNotEmpty) ...[
+                              Icon(
+                                Icons.mic,
+                                size: 14,
+                                color: Colors.pink.shade400,
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Expanded(
+                              child: Text(
+                                'Your response: ${userAns.trim().isNotEmpty ? userAns : "Not answered"}',
+                                style: TextStyle(
+                                  color: userAns.trim().isNotEmpty
+                                      ? Colors.grey.shade700
+                                      : Colors.red.shade400,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         if (!isAi && q['correct_answer'] != null) ...[
                           const SizedBox(height: 4),

@@ -548,6 +548,44 @@ class LocalDb {
     return localId;
   }
 
+  /// Online submit mirror — keeps All Tests populated if /user/results fails.
+  Future<void> saveSyncedAttemptMirror({
+    required String localId,
+    required String serverAttemptId,
+    required String testId,
+    required String testTitle,
+    String? examType,
+    String? userId,
+    required String clientStartedAt,
+    required String clientCompletedAt,
+    Map<String, dynamic>? payload,
+  }) async {
+    final db = await database;
+    final existing = await db.query(
+      'offline_attempts',
+      columns: ['local_id'],
+      where: 'server_attempt_id = ?',
+      whereArgs: [serverAttemptId],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return;
+
+    await db.insert('offline_attempts', {
+      'local_id': localId,
+      'test_id': testId,
+      'test_title': testTitle,
+      'exam_type': examType,
+      'user_id': userId,
+      'client_started_at': clientStartedAt,
+      'client_completed_at': clientCompletedAt,
+      'payload_json': jsonEncode(payload ?? const <String, dynamic>{}),
+      'provisional_json': null,
+      'sync_status': 'synced',
+      'server_attempt_id': serverAttemptId,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
   Future<Map<String, dynamic>?> getProvisionalResult(String localId) async {
     final db = await database;
     final rows = await db.query(

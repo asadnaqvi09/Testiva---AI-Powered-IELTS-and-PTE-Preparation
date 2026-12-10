@@ -127,6 +127,7 @@ class LocalObjectiveScorer {
         marksObtained += obtained;
       }
 
+      final audioUrl = resp['audio_response_url']?.toString();
       final row = {
         'q_no': qNo,
         'question': q['question_text'],
@@ -134,6 +135,8 @@ class LocalObjectiveScorer {
         'sub_type': q['sub_question_type'],
         'section_type': section,
         'your_answer': userAnswer,
+        if (audioUrl != null && audioUrl.isNotEmpty)
+          'audio_response_url': audioUrl,
         'correct_answer': isAi ? null : q['correct_answer'],
         'is_correct': isCorrect,
         'marks': obtained,
@@ -201,6 +204,7 @@ class LocalObjectiveScorer {
       'stats': {
         'total_questions': review.length,
         'correct_answers': objectiveCorrect,
+        'incorrect_answers': objectiveTotal - objectiveCorrect,
         'accuracy': '$accuracy%',
         'marks_obtained': marksObtained,
         'total_marks': totalMarks,

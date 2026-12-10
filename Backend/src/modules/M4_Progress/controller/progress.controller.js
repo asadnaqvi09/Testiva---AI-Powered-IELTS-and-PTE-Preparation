@@ -8,6 +8,7 @@ import { computeAttemptBandScores, sumMarks, bandToCefr } from "../../../utils/b
 import { evaluateReadingSection } from "../../M6_AI/evaluators/reading.evaluator.js";
 import { evaluateListeningSection } from "../../M6_AI/evaluators/listening.evaluator.js";
 import { tryConsumeMockAiSlot } from "../../M6_AI/services/mockAiBudget.service.js";
+import { getUserHistoricalResults } from "../../M1_Identity/user.model.js";
 
 /** Authenticated student upload for speaking mock audio → Cloudinary URL. */
 export const uploadSpeakingAudio = async (req, res) => {
@@ -329,6 +330,18 @@ export const getMyStats = async (req, res) => {
   }
 };
 
+/** All Tests backup history — same shape as GET /user/results (authenticate-only). */
+export const getMyAttempts = async (req, res) => {
+  try {
+    const results = await getUserHistoricalResults(req.user.id);
+    return res.status(200).json({ success: true, data: results });
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ success: false, message: "Error fetching attempts" });
+  }
+};
+
 export const getTestResult = async (req, res) => {
   const { attempt_id } = req.params;
   const userId = req.user.id;
@@ -341,7 +354,11 @@ export const getTestResult = async (req, res) => {
     }
     const responses = await progressModel.getAttemptResponses(attempt_id);
     const total = responses.length;
-    const correct = responses.filter((r) => r.is_correct).length;
+    // Objective-only stats — writing/speaking keep is_correct null until AI finishes
+    const graded = responses.filter((r) => r.is_correct !== null && r.is_correct !== undefined);
+    const correct = graded.filter((r) => r.is_correct === true).length;
+    const incorrect = graded.filter((r) => r.is_correct === false).length;
+    const objectiveTotal = graded.length;
     const { marks_obtained, total_marks } = sumMarks(responses);
     const examType = attempt.test_type || "IELTS";
     const readingEval = evaluateReadingSection(responses, examType);
@@ -365,7 +382,12 @@ export const getTestResult = async (req, res) => {
         stats: {
           total_questions: total,
           correct_answers: correct,
-          accuracy: total > 0 ? ((correct / total) * 100).toFixed(1) + "%" : "0%",
+          incorrect_answers: incorrect,
+          objective_total: objectiveTotal,
+          accuracy:
+            objectiveTotal > 0
+              ? ((correct / objectiveTotal) * 100).toFixed(1) + "%"
+              : "0%",
           marks_obtained,
           total_marks,
         },
@@ -413,6 +435,7 @@ export const getTestResult = async (req, res) => {
           sub_type: r.sub_question_type,
           section_type: r.section_type,
           your_answer: r.user_answer,
+          audio_response_url: r.audio_response_url ?? null,
           correct_answer: r.correct_answer,
           is_correct: r.is_correct,
           marks: r.marks_obtained,

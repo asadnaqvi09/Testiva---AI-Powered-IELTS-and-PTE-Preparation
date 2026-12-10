@@ -211,13 +211,17 @@ class OfflineSyncService {
       if (!ConnectivityService.instance.isOnline) return;
 
       try {
-        final response = await ApiService.get('/user/results');
-        if (response.statusCode != 200) continue;
+        List? results;
+        for (final path in ['/user/results', '/progress/my-attempts']) {
+          final response = await ApiService.get(path);
+          if (response.statusCode != 200) continue;
+          final body = jsonDecode(response.body) as Map<String, dynamic>;
+          if (body['success'] != true) continue;
+          results = body['data'] as List? ?? [];
+          break;
+        }
+        if (results == null) continue;
 
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
-        if (body['success'] != true) continue;
-
-        final results = body['data'] as List? ?? [];
         for (final item in results) {
           final map = item as Map<String, dynamic>;
           if (map['test_id']?.toString() != testId) continue;

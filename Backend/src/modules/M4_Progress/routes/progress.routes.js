@@ -15,6 +15,7 @@ router.post(
   progressController.uploadSpeakingAudio,
 );
 router.get("/my-stats", authenticate, progressController.getMyStats);
+router.get("/my-attempts", authenticate, progressController.getMyAttempts);
 router.get("/result/:attempt_id", authenticate, progressController.getTestResult);
 
 export default router;
