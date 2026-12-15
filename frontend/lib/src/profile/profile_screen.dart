@@ -491,7 +491,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         showBackButton: widget.asTab ? false : null,
         showProfileAvatar: true,
       ),
+      // When used as a dashboard tab, skip bottom inset (parent owns nav).
       body: SafeArea(
+        bottom: !widget.asTab,
         child: _isLoading
             ? const Center(
                 child: CircularProgressIndicator(color: Color(0xFF007BFF)))

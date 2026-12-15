@@ -27,6 +27,17 @@ class Responsive {
   static bool isCompactHeight(BuildContext context) =>
       sizeOf(context).height < 700;
 
+  /// System bottom inset (gesture / nav bar), capped for OEM bugs
+  /// (e.g. Itel/Transsion reporting huge `viewPadding.bottom`).
+  static double safeBottomInset(
+    BuildContext context, {
+    double max = 34,
+  }) {
+    final raw = MediaQuery.viewPaddingOf(context).bottom;
+    if (raw <= 0) return 0;
+    return raw.clamp(0.0, max);
+  }
+
   static double horizontalPadding(BuildContext context) {
     final w = widthOf(context);
     if (w >= tabletMax) return 40;

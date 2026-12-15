@@ -40,7 +40,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _fetchUserProfileAndCheckPreference();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      context.read<NotificationProvider>().initialize();
+      _notificationProvider ??= context.read<NotificationProvider>();
+      await _notificationProvider!.initialize();
+      // Apply any deep-link that was prepared before this Dashboard mounted.
+      _handlePendingNavigation();
       OfflineSyncService.instance.onSyncComplete = () {
         if (mounted) {
           context.read<NotificationProvider>().refresh();
@@ -92,18 +95,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _handlePendingNavigation() {
-    final tab = _notificationProvider?.pendingDashboardTab;
-    final openAllTests = _notificationProvider?.pendingOpenAllTests ?? false;
-    final attemptId = _notificationProvider?.pendingAttemptId;
-    final postId = _notificationProvider?.pendingPostId;
-    final keepPost =
-        tab == 3 && postId != null && postId.trim().isNotEmpty;
+    final provider = _notificationProvider;
+    if (provider == null || !mounted) return;
 
-    if (tab != null && mounted) {
+    final tab = provider.pendingDashboardTab;
+    final openAllTests = provider.pendingOpenAllTests;
+    final attemptId = provider.pendingAttemptId;
+    final postId = provider.pendingPostId;
+
+    // Nothing actionable (postId alone is consumed by CommunityScreen).
+    if (tab == null && !openAllTests) return;
+
+    final keepPost = (tab == 3 || _selectedIndex == 3) &&
+        postId != null &&
+        postId.trim().isNotEmpty;
+
+    if (tab != null && tab != _selectedIndex) {
       setState(() => _selectedIndex = tab);
     }
 
-    if (openAllTests && mounted) {
+    if (openAllTests) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         Navigator.push(
@@ -116,7 +127,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     // Keep community deep-link id until CommunityScreen consumes it.
-    _notificationProvider?.clearPendingNavigation(keepPostId: keepPost);
+    provider.clearPendingNavigation(keepPostId: keepPost);
   }
 
   Future<void> _fetchUserProfileAndCheckPreference() async {
@@ -227,68 +238,74 @@ class _TestivaBottomNav extends StatelessWidget {
     final hPad = Responsive.isTablet(context) || Responsive.isWide(context)
         ? 24.0
         : 4.0;
+    // Cap OEM-inflated insets so the bar stays docked (Itel/HiOS etc.).
+    final bottomInset = Responsive.safeBottomInset(context);
+    final mediaQuery = MediaQuery.of(context);
 
     return Container(
       decoration: BoxDecoration(
         color: navBg,
         border: Border(top: BorderSide(color: border)),
       ),
-      child: SafeArea(
-        top: false,
-        child: Align(
-          alignment: Alignment.center,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.isWide(context)
-                  ? Responsive.contentMaxWide
-                  : double.infinity,
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
-              child: Row(
-                children: List.generate(items.length, (index) {
-                  final active = currentIndex == index;
-                  final item = items[index];
-                  final color = active ? const Color(0xFF007BFF) : inactive;
-                  return Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onTap(index),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            active ? item.$2 : item.$1,
-                            color: color,
-                            size: iconSize,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            item.$3,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: labelSize,
-                              fontWeight:
-                                  active ? FontWeight.w600 : FontWeight.w500,
+      child: MediaQuery(
+        data: mediaQuery.removeViewPadding(removeBottom: true),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Align(
+            alignment: Alignment.center,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: Responsive.isWide(context)
+                    ? Responsive.contentMaxWide
+                    : double.infinity,
+              ),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
+                child: Row(
+                  children: List.generate(items.length, (index) {
+                    final active = currentIndex == index;
+                    final item = items[index];
+                    final color = active ? const Color(0xFF007BFF) : inactive;
+                    return Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onTap(index),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              active ? item.$2 : item.$1,
                               color: color,
+                              size: iconSize,
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Container(
-                            width: 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? const Color(0xFF007BFF)
-                                  : Colors.transparent,
-                              shape: BoxShape.circle,
+                            const SizedBox(height: 4),
+                            Text(
+                              item.$3,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: labelSize,
+                                fontWeight:
+                                    active ? FontWeight.w600 : FontWeight.w500,
+                                color: color,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 4),
+                            Container(
+                              width: 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? const Color(0xFF007BFF)
+                                    : Colors.transparent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                ),
               ),
             ),
           ),

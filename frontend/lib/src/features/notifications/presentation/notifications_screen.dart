@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:frontend/core/services/notification_navigation.dart';
 import 'package:frontend/providers/notification_provider.dart';
 import 'package:frontend/data/models/notification_model.dart';
 import 'package:frontend/widgets/app_theme.dart';
@@ -24,34 +25,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _handleTap(NotificationModel notification) async {
     final provider = context.read<NotificationProvider>();
     await provider.markAsRead(notification.id);
-
     if (!mounted) return;
-
-    if (notification.isTestResultSynced) {
-      provider.requestAllTestsNavigation(attemptId: notification.attemptId);
-      if (Navigator.canPop(context)) {
-        Navigator.pop(context);
-      }
-      Navigator.pushNamed(
-        context,
-        '/all-tests',
-        arguments: notification.attemptId,
-      );
-      return;
-    }
-
-    if (notification.isCommunityRelated) {
-      provider.requestCommunityNavigation(postId: notification.postId);
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
-      return;
-    }
-
-    if (notification.type == 'post_flagged' ||
-        notification.type == 'post_deleted' ||
-        notification.type == 'post_unflagged') {
-      provider.requestCommunityNavigation();
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
-    }
+    await NotificationNavigation.openFromNotification(context, notification);
   }
 
   @override
@@ -137,7 +112,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       return NotificationTile(
                         notification: notification,
                         onTap: () => _handleTap(notification),
-                        onDismiss: () => provider.deleteNotification(notification.id),
+                        onDismiss: () =>
+                            provider.deleteNotification(notification.id),
                       );
                     },
                   ),

@@ -222,16 +222,37 @@ class NotificationProvider extends ChangeNotifier {
     }
   }
 
-  void requestCommunityNavigation({String? postId}) {
+  /// Silent prepare — call [notifyListeners] only after the target route is visible
+  /// so a buried Dashboard cannot clear the pending tab first.
+  void prepareCommunityNavigation({String? postId}) {
     pendingDashboardTab = 3;
-    pendingPostId = postId;
+    pendingPostId = (postId != null && postId.trim().isNotEmpty)
+        ? postId.trim()
+        : null;
+    pendingOpenAllTests = false;
+    pendingAttemptId = null;
+  }
+
+  void prepareAllTestsNavigation({String? attemptId}) {
+    pendingDashboardTab = 4;
+    pendingOpenAllTests = true;
+    pendingAttemptId = attemptId;
+    pendingPostId = null;
+  }
+
+  void prepareDashboardTab(int tab) {
+    pendingDashboardTab = tab;
+    pendingOpenAllTests = false;
+    pendingAttemptId = null;
+  }
+
+  void requestCommunityNavigation({String? postId}) {
+    prepareCommunityNavigation(postId: postId);
     notifyListeners();
   }
 
   void requestAllTestsNavigation({String? attemptId}) {
-    pendingDashboardTab = 4;
-    pendingOpenAllTests = true;
-    pendingAttemptId = attemptId;
+    prepareAllTestsNavigation(attemptId: attemptId);
     notifyListeners();
   }
 

@@ -25,6 +25,7 @@ import 'package:frontend/src/prep/prep_screen.dart';
 import 'package:frontend/src/auth/signup/email_verified_screen.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/features/notifications/presentation/notifications_screen.dart';
+import 'package:frontend/core/services/notification_navigation.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -205,11 +206,25 @@ class TestivaApp extends StatelessWidget {
           routes: {
             '/': (context) => const AuthGate(),
             '/onboarding': (context) => const OnboardingScreen(),
-            '/home': (context) => const DashboardScreen(),
-            '/dashboard': (context) => const DashboardScreen(),
+            '/home': (context) {
+              final tab = NotificationNavigation.tabFromArgs(
+                    ModalRoute.of(context)?.settings.arguments,
+                  ) ??
+                  0;
+              return DashboardScreen(initialIndex: tab);
+            },
+            '/dashboard': (context) {
+              final tab = NotificationNavigation.tabFromArgs(
+                    ModalRoute.of(context)?.settings.arguments,
+                  ) ??
+                  0;
+              return DashboardScreen(initialIndex: tab);
+            },
             '/prep': (context) => const PrepScreen(),
-            // This is a comment: named /mocks opens Dashboard mocks tab flow
+            // Named tab shortcuts used by notification / deep-link navigation
             '/mocks': (context) => const DashboardScreen(initialIndex: 1),
+            '/community': (context) => const DashboardScreen(initialIndex: 3),
+            '/prep-tab': (context) => const DashboardScreen(initialIndex: 2),
             '/profile': (context) => const ProfileScreen(),
             '/all-tests': (context) {
               final attemptId =

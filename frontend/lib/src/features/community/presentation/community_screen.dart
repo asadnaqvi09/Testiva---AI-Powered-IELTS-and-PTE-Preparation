@@ -77,10 +77,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final postId = _notifProvider?.pendingPostId?.trim();
     if (postId == null || postId.isEmpty) return;
     _notifProvider?.clearPendingPostId();
+    // Wait a frame so Dashboard can switch to the Community tab first.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (!mounted) return;
     await _openDeepLinkedPost(postId);
   }
 
   Future<void> _openDeepLinkedPost(String postId) async {
+    if (!mounted) return;
     setState(() => _highlightPostId = postId);
 
     var index = _posts.indexWhere((p) => p.id == postId);
@@ -108,18 +112,38 @@ class _CommunityScreenState extends State<CommunityScreen> {
       }
     }
 
-    if (!mounted || index < 0) return;
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    if (!mounted) return;
-    final key = _postKeys.putIfAbsent(postId, GlobalKey.new);
-    final ctx = key.currentContext;
-    if (ctx != null && ctx.mounted) {
-      await Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 350),
-        alignment: 0.1,
-        curve: Curves.easeOutCubic,
-      );
+    if (!mounted || index < 0) {
+      if (mounted && index < 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Post not found or no longer available'),
+          ),
+        );
+      }
+      return;
+    }
+
+    // Retry ensureVisible — list may still be laying out after tab switch.
+    for (var attempt = 0; attempt < 5; attempt++) {
+      await Future<void>.delayed(Duration(milliseconds: attempt == 0 ? 120 : 80));
+      if (!mounted) return;
+      final key = _postKeys.putIfAbsent(postId, GlobalKey.new);
+      final ctx = key.currentContext;
+      if (ctx != null && ctx.mounted) {
+        await Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 350),
+          alignment: 0.1,
+          curve: Curves.easeOutCubic,
+        );
+        break;
+      }
+    }
+
+    // Clear highlight after a short beat.
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    if (mounted && _highlightPostId == postId) {
+      setState(() => _highlightPostId = null);
     }
   }
 
@@ -645,7 +669,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
       backgroundColor: AppTheme.scaffoldBg(context),
       drawer: const CustomDrawer(),
       appBar: AppHeader(scaffoldKey: _scaffoldKey, showBackButton: false),
+      // bottom: false — dashboard bottom nav owns the system inset.
       body: SafeArea(
+        bottom: false,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

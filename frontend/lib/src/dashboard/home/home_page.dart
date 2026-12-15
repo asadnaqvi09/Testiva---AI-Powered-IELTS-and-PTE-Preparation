@@ -31,7 +31,9 @@ class HomePage extends StatelessWidget {
 
     return ColoredBox(
       color: AppTheme.scaffoldBg(context),
+      // bottom: false — parent Scaffold owns bottom nav; avoids OEM inset bugs.
       child: SafeArea(
+        bottom: false,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
