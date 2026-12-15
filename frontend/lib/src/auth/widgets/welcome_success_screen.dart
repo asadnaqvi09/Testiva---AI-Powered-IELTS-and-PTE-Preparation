@@ -75,12 +75,13 @@ class _WelcomeSuccessScreenState extends State<WelcomeSuccessScreen>
       ),
     );
 
-    _controller.forward();
-    _goNext();
+    _runSequence();
   }
 
-  Future<void> _goNext() async {
-    await Future<void>.delayed(const Duration(milliseconds: 1850));
+  Future<void> _runSequence() async {
+    await _controller.forward();
+    // Hold long enough for the user to read the greeting on any device.
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       AuthNavigationHelper.fadeRoute(widget.destination),
@@ -120,10 +121,13 @@ class _WelcomeSuccessScreenState extends State<WelcomeSuccessScreen>
             ],
           ),
         ),
+        // Avoid Responsive.constrain (Align topCenter expands and pins to top).
         child: SafeArea(
           child: Center(
-            child: Responsive.constrain(
-              context: context,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: Responsive.contentMaxWidth(context),
+              ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: Responsive.horizontalPadding(context),
@@ -133,6 +137,7 @@ class _WelcomeSuccessScreenState extends State<WelcomeSuccessScreen>
                   builder: (context, _) {
                     return Column(
                       mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Transform.scale(
                           scale: _circleScale.value,
