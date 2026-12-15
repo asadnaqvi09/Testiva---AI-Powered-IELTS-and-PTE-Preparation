@@ -7,6 +7,7 @@ import 'package:frontend/core/services/auth_navigation_helper.dart';
 import 'package:frontend/core/services/user_notifier.dart';
 import 'package:frontend/core/services/user_profile_cache.dart';
 import 'package:frontend/providers/notification_provider.dart';
+import 'package:frontend/core/utils/responsive.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/widgets/logout_dialog.dart';
 import 'package:frontend/widgets/user_avatar.dart';
@@ -45,7 +46,12 @@ class _CustomDrawerState extends State<CustomDrawer> {
   Widget build(BuildContext context) {
     String? currentRoute = ModalRoute.of(context)?.settings.name;
 
+    final drawerWidth = Responsive.isTablet(context) || Responsive.isWide(context)
+        ? 320.0
+        : null;
+
     return Drawer(
+      width: drawerWidth,
       backgroundColor: AppTheme.drawerBg(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.only(

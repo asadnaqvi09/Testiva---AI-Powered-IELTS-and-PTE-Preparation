@@ -18,6 +18,7 @@ import '../../widgets/custom_drawer.dart';
 import '../../widgets/app_header.dart';
 import '../../widgets/logout_dialog.dart';
 import '../../widgets/app_theme.dart';
+import 'package:frontend/core/utils/responsive.dart';
 
 class ProfileScreen extends StatefulWidget {
   final bool asTab;
@@ -497,10 +498,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
             : RefreshIndicator(
                 onRefresh: _fetchUserProfileData,
                 color: const Color(0xFF007BFF),
-                child: SingleChildScrollView(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: Responsive.isWide(context)
+                          ? Responsive.contentMaxWide
+                          : Responsive.isTablet(context)
+                              ? Responsive.contentMaxTablet
+                              : double.infinity,
+                    ),
+                    child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 10),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: Responsive.horizontalPadding(context),
+                      vertical: 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -510,7 +522,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             'Profile',
                             style: TextStyle(
                               fontFamily: 'Inter',
-                              fontSize: 24,
+                              fontSize: Responsive.scale(context, 24),
                               fontWeight: FontWeight.w700,
                               color: AppTheme.primaryText(context),
                             ),
@@ -632,6 +644,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 20),
                     ],
+                  ),
+                ),
                   ),
                 ),
               ),

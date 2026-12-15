@@ -5,23 +5,30 @@ import 'package:frontend/core/services/auth_navigation_helper.dart';
 import 'package:frontend/core/services/connectivity_service.dart';
 import 'package:frontend/core/services/offline_auth_service.dart';
 import 'package:frontend/core/services/secure_session_store.dart';
+import 'package:frontend/src/auth/auth_screen.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
 import 'package:frontend/src/dashboard/dashboard_screen.dart';
 import 'package:frontend/src/onboarding/onboarding_screen.dart';
-import 'package:frontend/widgets/brand_mark.dart';
+import 'package:frontend/src/splash/animated_splash_logo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Cold start gate:
-/// 1) Online + valid JWT → refresh → Dashboard / Preference
-/// 2) Offline + cached session (secure tokens + profile) → Dashboard
-/// 3) No session → Onboarding
+/// Splash → (first launch) Onboarding | (returning) Login | (session) Dashboard
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
-  static const _legacySeenKeys = [
-    'has_seen_onboarding',
-    'has_seen_onboarding_v2',
-  ];
+  /// Persisted after user finishes / skips first-run onboarding.
+  static const seenOnboardingKey = 'has_seen_onboarding_v3';
+
+  static Future<bool> hasSeenOnboarding() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(seenOnboardingKey) ?? false;
+  }
+
+  static Future<void> markOnboardingSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(seenOnboardingKey, true);
+  }
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -30,6 +37,7 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   bool _loading = true;
   Widget? _destination;
+  double _splashOpacity = 1;
 
   @override
   void initState() {
@@ -37,105 +45,98 @@ class _AuthGateState extends State<AuthGate> {
     _bootstrap();
   }
 
-  Widget get _loggedOutHome => const OnboardingScreen();
+  Future<Widget> _resolveLoggedOutHome() async {
+    final seen = await AuthGate.hasSeenOnboarding();
+    if (!seen) return const OnboardingScreen();
+    // Returning user, no session → login (no back to onboarding).
+    return const AuthScreen(startOnLogin: true, allowBack: false);
+  }
+
+  Future<Widget> _resolveDestination() async {
+    await SecureSessionStore.instance.migrateFromSharedPreferencesIfNeeded();
+
+    final token = await ApiService.getToken();
+    if (token == null || token.isEmpty) {
+      return _resolveLoggedOutHome();
+    }
+
+    final online = await ConnectivityService.instance.checkOnline();
+    if (!online) {
+      final offlineDest =
+          await OfflineAuthService.instance.restoreOfflineDestination();
+      if (offlineDest != null) return offlineDest;
+      return _resolveLoggedOutHome();
+    }
+
+    await ApiService.tryRefreshPublic();
+    try {
+      final profileRes = await ApiService.get('/user/profile');
+      if (profileRes.statusCode != 200) {
+        final offlineDest =
+            await OfflineAuthService.instance.restoreOfflineDestination();
+        if (offlineDest != null) return offlineDest;
+        await ApiService.clearAuthSession();
+        return _resolveLoggedOutHome();
+      }
+
+      final body = jsonDecode(profileRes.body);
+      if (body is! Map || body['success'] != true) {
+        final offlineDest =
+            await OfflineAuthService.instance.restoreOfflineDestination();
+        if (offlineDest != null) return offlineDest;
+        await ApiService.clearAuthSession();
+        return _resolveLoggedOutHome();
+      }
+
+      final userRaw = body['user'] ?? body['data'];
+      final user = userRaw is Map
+          ? Map<String, dynamic>.from(userRaw)
+          : <String, dynamic>{};
+      if (user.isEmpty) {
+        await ApiService.clearAuthSession();
+        return _resolveLoggedOutHome();
+      }
+
+      AuthNavigationHelper.syncUserNotifier(user);
+      final uid = user['id']?.toString();
+      if (uid != null && uid.isNotEmpty) {
+        await SecureSessionStore.instance.setSessionUserId(uid);
+      }
+      // ignore: unawaited_futures
+      AuthNavigationHelper.refreshEntitlements();
+
+      // Session restored → never show onboarding again.
+      await AuthGate.markOnboardingSeen();
+
+      final preference = user['preference'];
+      final hasPreference =
+          preference != null && preference.toString().trim().isNotEmpty;
+      final userName = user['full_name'] ?? user['name'] ?? 'User';
+
+      return hasPreference
+          ? const DashboardScreen()
+          : PreferenceSelectionScreen(userName: userName.toString());
+    } catch (_) {
+      final offlineDest =
+          await OfflineAuthService.instance.restoreOfflineDestination();
+      if (offlineDest != null) return offlineDest;
+      await ApiService.clearAuthSession();
+      return _resolveLoggedOutHome();
+    }
+  }
 
   Future<void> _bootstrap() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      for (final key in AuthGate._legacySeenKeys) {
-        if (prefs.containsKey(key)) {
-          await prefs.remove(key);
-        }
-      }
-
-      await SecureSessionStore.instance.migrateFromSharedPreferencesIfNeeded();
-
-      final token = await ApiService.getToken();
-      if (token == null || token.isEmpty) {
-        _go(_loggedOutHome);
-        return;
-      }
-
-      final online = await ConnectivityService.instance.checkOnline();
-      if (!online) {
-        final offlineDest =
-            await OfflineAuthService.instance.restoreOfflineDestination();
-        if (offlineDest != null) {
-          _go(offlineDest);
-          return;
-        }
-        _go(_loggedOutHome);
-        return;
-      }
-
-      // Online: refresh then load profile
-      await ApiService.tryRefreshPublic();
-      try {
-        final profileRes = await ApiService.get('/user/profile');
-        if (profileRes.statusCode != 200) {
-          // Token may still be usable offline; try cache before wiping
-          final offlineDest =
-              await OfflineAuthService.instance.restoreOfflineDestination();
-          if (offlineDest != null) {
-            _go(offlineDest);
-            return;
-          }
-          await ApiService.clearAuthSession();
-          _go(_loggedOutHome);
-          return;
-        }
-
-        final body = jsonDecode(profileRes.body);
-        if (body is! Map || body['success'] != true) {
-          final offlineDest =
-              await OfflineAuthService.instance.restoreOfflineDestination();
-          if (offlineDest != null) {
-            _go(offlineDest);
-            return;
-          }
-          await ApiService.clearAuthSession();
-          _go(_loggedOutHome);
-          return;
-        }
-
-        final userRaw = body['user'] ?? body['data'];
-        final user = userRaw is Map
-            ? Map<String, dynamic>.from(userRaw)
-            : <String, dynamic>{};
-        if (user.isEmpty) {
-          await ApiService.clearAuthSession();
-          _go(_loggedOutHome);
-          return;
-        }
-
-        AuthNavigationHelper.syncUserNotifier(user);
-        final uid = user['id']?.toString();
-        if (uid != null && uid.isNotEmpty) {
-          await SecureSessionStore.instance.setSessionUserId(uid);
-        }
-        // ignore: unawaited_futures
-        AuthNavigationHelper.refreshEntitlements();
-
-        final preference = user['preference'];
-        final hasPreference =
-            preference != null && preference.toString().trim().isNotEmpty;
-        final userName = user['full_name'] ?? user['name'] ?? 'User';
-
-        _go(
-          hasPreference
-              ? const DashboardScreen()
-              : PreferenceSelectionScreen(userName: userName.toString()),
-        );
-      } catch (_) {
-        final offlineDest =
-            await OfflineAuthService.instance.restoreOfflineDestination();
-        if (offlineDest != null) {
-          _go(offlineDest);
-          return;
-        }
-        await ApiService.clearAuthSession();
-        _go(_loggedOutHome);
-      }
+      // Keep splash visible long enough for the logo animation to land.
+      final results = await Future.wait<Object?>([
+        _resolveDestination(),
+        Future<void>.delayed(const Duration(milliseconds: 2100)),
+      ]);
+      final page = results[0] as Widget;
+      if (!mounted) return;
+      setState(() => _splashOpacity = 0);
+      await Future<void>.delayed(const Duration(milliseconds: 280));
+      _go(page);
     } catch (_) {
       try {
         final offlineDest =
@@ -148,7 +149,7 @@ class _AuthGateState extends State<AuthGate> {
       try {
         await ApiService.clearAuthSession();
       } catch (_) {}
-      _go(_loggedOutHome);
+      _go(await _resolveLoggedOutHome());
     }
   }
 
@@ -163,20 +164,44 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (_loading || _destination == null) {
-      return const Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              BrandMark(markSize: 56, fontSize: 28),
-              SizedBox(height: 28),
-              SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
+      return Scaffold(
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFF0F7FF),
+                Colors.white,
+                Color(0xFFF8FAFC),
+              ],
+            ),
+          ),
+          child: AnimatedOpacity(
+            opacity: _splashOpacity,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOut,
+            child: const SafeArea(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSplashLogo(),
+                    SizedBox(height: 36),
+                    SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Color(0xFF007BFF),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
       );

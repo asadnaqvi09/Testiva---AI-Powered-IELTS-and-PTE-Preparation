@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/widgets/app_theme.dart';
+import 'package:frontend/core/utils/responsive.dart';
 import '../../core/database/local_db.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/connectivity_service.dart';
@@ -335,16 +336,27 @@ class _MocksScreenState extends State<MocksScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hPad = Responsive.horizontalPadding(context);
+    final maxW = Responsive.isWide(context)
+        ? Responsive.contentMaxWide
+        : Responsive.isTablet(context)
+            ? Responsive.contentMaxTablet
+            : double.infinity;
+
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: AppTheme.scaffoldBg(context),
       drawer: const CustomDrawer(),
       appBar: AppHeader(scaffoldKey: _scaffoldKey, showBackButton: false),
-      body: Column(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxW),
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -352,7 +364,7 @@ class _MocksScreenState extends State<MocksScreen> {
                   'Mock Tests',
                   style: TextStyle(
                     fontFamily: 'Inter',
-                    fontSize: 24,
+                    fontSize: Responsive.scale(context, 24),
                     fontWeight: FontWeight.w700,
                     color: AppTheme.primaryText(context),
                   ),
@@ -375,7 +387,7 @@ class _MocksScreenState extends State<MocksScreen> {
           if (!_hasFullTestAccess()) ...[
             const SizedBox(height: 14),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.symmetric(horizontal: hPad),
               child: GestureDetector(
                 onTap: () {
                   showModalBottomSheet(
@@ -433,7 +445,7 @@ class _MocksScreenState extends State<MocksScreen> {
           if (_mocks.isNotEmpty && _errorMessage != 'plan_locked') ...[
             const SizedBox(height: 12),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.symmetric(horizontal: hPad),
               child: DownloadOfflinePackButton(
                 isDownloading: _packDownloading,
                 isOnline: _isOnline,
@@ -452,7 +464,7 @@ class _MocksScreenState extends State<MocksScreen> {
             height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: hPad - 4),
               children: ['All', 'IELTS', 'PTE'].map((f) {
                 final active = _filter == f;
                 return Padding(
@@ -486,7 +498,7 @@ class _MocksScreenState extends State<MocksScreen> {
           const SizedBox(height: 8),
           if (_mocks.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.symmetric(horizontal: hPad),
               child: Text(
                 _sectionLabel,
                 style: TextStyle(
@@ -508,7 +520,7 @@ class _MocksScreenState extends State<MocksScreen> {
                     : RefreshIndicator(
                         onRefresh: _fetchMocks,
                         child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
+                          padding: EdgeInsets.fromLTRB(hPad - 4, 16, hPad - 4, 16),
                           itemCount: _mocks.length,
                           itemBuilder: (context, index) {
                             final locked = _isMockLocked(_mocks[index]);
@@ -530,6 +542,8 @@ class _MocksScreenState extends State<MocksScreen> {
                       ),
           ),
         ],
+      ),
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/core/utils/responsive.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'widgets/header_section.dart';
 import 'widgets/progress_card.dart';
@@ -21,28 +22,41 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hPad = Responsive.horizontalPadding(context);
+    final maxW = Responsive.isWide(context)
+        ? Responsive.contentMaxWide
+        : Responsive.isTablet(context)
+            ? Responsive.contentMaxTablet
+            : double.infinity;
+
     return ColoredBox(
       color: AppTheme.scaffoldBg(context),
       child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 10),
-              HeaderSection(scaffoldKey: scaffoldKey),
-              const SizedBox(height: 20),
-              const ProgressCard(),
-              const SizedBox(height: 25),
-              const StatsRow(),
-              const SizedBox(height: 20),
-              QuickActionsGrid(onActionTap: onActionTap),
-              const SizedBox(height: 25),
-              AIRecommendationCard(onStartTap: onNavigateToPrep),
-              const SizedBox(height: 25),
-              const DailyTipsList(),
-              const SizedBox(height: 30),
-            ],
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxW),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 10),
+                  HeaderSection(scaffoldKey: scaffoldKey),
+                  const SizedBox(height: 20),
+                  const ProgressCard(),
+                  const SizedBox(height: 25),
+                  const StatsRow(),
+                  const SizedBox(height: 20),
+                  QuickActionsGrid(onActionTap: onActionTap),
+                  const SizedBox(height: 25),
+                  AIRecommendationCard(onStartTap: onNavigateToPrep),
+                  const SizedBox(height: 25),
+                  const DailyTipsList(),
+                  const SizedBox(height: 30),
+                ],
+              ),
+            ),
           ),
         ),
       ),

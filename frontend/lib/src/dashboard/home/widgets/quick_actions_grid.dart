@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'premium_modal.dart';
+import 'package:frontend/core/utils/responsive.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/core/services/user_notifier.dart';
 
@@ -65,10 +66,15 @@ class QuickActionsGrid extends StatelessWidget {
             GridView.count(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
+              crossAxisCount: Responsive.gridColumns(
+                context,
+                phone: 2,
+                tablet: 2,
+                wide: 4,
+              ),
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 1.25,
+              childAspectRatio: Responsive.isWide(context) ? 1.35 : 1.25,
               children: [
                 _actionCard(
                   context,

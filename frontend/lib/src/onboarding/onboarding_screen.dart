@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/app_colors.dart';
+import 'package:frontend/core/services/auth_gate.dart';
+import 'package:frontend/core/utils/responsive.dart';
+import 'package:frontend/widgets/app_theme.dart';
 import '../auth/auth_screen.dart';
 import './widgets/onboarding_header.dart';
 import './widgets/onboarding_stats.dart';
@@ -18,7 +21,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final List<Map<String, dynamic>> onboardingData = [
     {
       'title': 'Personalized Learning',
-      'subtitle': 'AI-powered study plans tailored to your unique strengths and learning style.',
+      'subtitle':
+          'AI-powered study plans tailored to your unique strengths and learning style.',
       'icon': Icons.psychology_outlined,
       'iconColor': const Color(0xFF007BFF),
       'boxColor': const Color(0xFFE8F2FF),
@@ -26,7 +30,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     },
     {
       'title': 'AI-Powered Mocks',
-      'subtitle': 'Practice with realistic IELTS & PTE mock tests. Get instant AI feedback on your answers.',
+      'subtitle':
+          'Practice with realistic IELTS & PTE mock tests. Get instant AI feedback on your answers.',
       'icon': Icons.bolt_rounded,
       'iconColor': const Color(0xFFE6A022),
       'boxColor': const Color(0xFFFFF6E5),
@@ -34,7 +39,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     },
     {
       'title': 'Start Free Today',
-      'subtitle': 'Join 50,000+ students already improving their scores with Testiva. No credit card needed.',
+      'subtitle':
+          'Join 50,000+ students already improving their scores with Testiva. No credit card needed.',
       'icon': Icons.emoji_events_outlined,
       'iconColor': const Color(0xFF2E7D32),
       'boxColor': const Color(0xFFE8F5E9),
@@ -64,80 +70,102 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _goToAuth({bool startOnLogin = true}) {
-    Navigator.push(
-      context,
+  Future<void> _finishOnboarding({required bool startOnLogin}) async {
+    await AuthGate.markOnboardingSeen();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (context) => AuthScreen(startOnLogin: startOnLogin),
+        builder: (_) => AuthScreen(
+          startOnLogin: startOnLogin,
+          allowBack: false,
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final compact = Responsive.isCompactHeight(context);
+    final iconBox = Responsive.scale(context, compact ? 132 : 168, max: 1.15);
+    final titleSize = Responsive.scale(context, compact ? 22 : 26);
+    final hPad = Responsive.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.scaffoldBg(context),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            children: [
-              const SizedBox(height: 8),
-              const OnboardingHeader(),
-              const SizedBox(height: 28),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 500),
-                  child: _buildPageContent(_currentPage),
+        child: Responsive.constrain(
+          context: context,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            child: Column(
+              children: [
+                SizedBox(height: compact ? 4 : 8),
+                const OnboardingHeader(),
+                SizedBox(height: compact ? 16 : 28),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 500),
+                    child: _buildPageContent(
+                      _currentPage,
+                      iconBox: iconBox,
+                      titleSize: titleSize,
+                      compact: compact,
+                    ),
+                  ),
                 ),
-              ),
-              _buildBottomSection(),
-              const SizedBox(height: 12),
-            ],
+                _buildBottomSection(compact: compact),
+                SizedBox(height: compact ? 8 : 12),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildPageContent(int index) {
+  Widget _buildPageContent(
+    int index, {
+    required double iconBox,
+    required double titleSize,
+    required bool compact,
+  }) {
     final page = onboardingData[index];
     return Column(
       key: ValueKey<int>(index),
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Container(
-          height: 168,
-          width: 168,
+          height: iconBox,
+          width: iconBox,
           decoration: BoxDecoration(
             color: page['boxColor'] as Color,
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(iconBox * 0.17),
           ),
           child: Icon(
             page['icon'] as IconData,
-            size: 78,
+            size: iconBox * 0.46,
             color: page['iconColor'] as Color,
           ),
         ),
-        const SizedBox(height: 28),
+        SizedBox(height: compact ? 18 : 28),
         Text(
           page['title'] as String,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Inter',
-            fontSize: 26,
+            fontSize: titleSize,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppTheme.primaryText(context),
           ),
         ),
         const SizedBox(height: 12),
         Text(
           page['subtitle'] as String,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Inter',
-            fontSize: 15,
-            color: Color(0xFF64748B),
+            fontSize: Responsive.scale(context, 15),
+            color: AppTheme.secondaryText(context),
             height: 1.5,
           ),
         ),
@@ -145,7 +173,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildBottomSection() {
+  Widget _buildBottomSection({required bool compact}) {
     final activeColor = onboardingData[_currentPage]['dotColor'] as Color;
     return Column(
       children: [
@@ -153,17 +181,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(3, (index) => _buildDot(index, activeColor)),
         ),
-        const SizedBox(height: 22),
-        const OnboardingStats(),
-        const SizedBox(height: 22),
+        SizedBox(height: compact ? 14 : 22),
+        if (!compact) ...[
+          const OnboardingStats(),
+          const SizedBox(height: 22),
+        ],
         SizedBox(
           width: double.infinity,
           height: 54,
           child: ElevatedButton(
-            onPressed: () => _goToAuth(),
+            onPressed: () => _finishOnboarding(startOnLogin: false),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
               elevation: 0,
             ),
             child: const Row(
@@ -181,6 +213,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 SizedBox(width: 8),
                 Icon(Icons.arrow_forward, color: Colors.white, size: 18),
               ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () => _finishOnboarding(startOnLogin: true),
+          child: Text(
+            'Already have an account? Log in',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.secondaryText(context),
             ),
           ),
         ),

@@ -16,6 +16,7 @@ import 'package:frontend/core/services/offline_sync_service.dart';
 import 'package:frontend/providers/notification_provider.dart';
 import 'package:frontend/providers/theme_provider.dart';
 import 'package:frontend/widgets/app_theme.dart';
+import 'package:frontend/core/utils/responsive.dart';
 
 class DashboardScreen extends StatefulWidget {
   // This is a comment: optional tab index for named routes (e.g. /mocks → 1)
@@ -221,6 +222,12 @@ class _TestivaBottomNav extends StatelessWidget {
         ? const Color(0xFF94A3B8)
         : const Color(0xFF94A3B8);
 
+    final iconSize = Responsive.scale(context, 22, max: 1.15);
+    final labelSize = Responsive.scale(context, 11, max: 1.15);
+    final hPad = Responsive.isTablet(context) || Responsive.isWide(context)
+        ? 24.0
+        : 4.0;
+
     return Container(
       decoration: BoxDecoration(
         color: navBg,
@@ -228,45 +235,62 @@ class _TestivaBottomNav extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-          child: Row(
-            children: List.generate(items.length, (index) {
-              final active = currentIndex == index;
-              final item = items[index];
-              final color = active ? const Color(0xFF007BFF) : inactive;
-              return Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onTap(index),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(active ? item.$2 : item.$1, color: color, size: 22),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.$3,
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 11,
-                          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                          color: color,
-                        ),
+        child: Align(
+          alignment: Alignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: Responsive.isWide(context)
+                  ? Responsive.contentMaxWide
+                  : double.infinity,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
+              child: Row(
+                children: List.generate(items.length, (index) {
+                  final active = currentIndex == index;
+                  final item = items[index];
+                  final color = active ? const Color(0xFF007BFF) : inactive;
+                  return Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onTap(index),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            active ? item.$2 : item.$1,
+                            color: color,
+                            size: iconSize,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.$3,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: labelSize,
+                              fontWeight:
+                                  active ? FontWeight.w600 : FontWeight.w500,
+                              color: color,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? const Color(0xFF007BFF)
+                                  : Colors.transparent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: active ? const Color(0xFF007BFF) : Colors.transparent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
+                    ),
+                  );
+                }),
+              ),
+            ),
           ),
         ),
       ),

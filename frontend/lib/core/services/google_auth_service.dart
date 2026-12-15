@@ -111,7 +111,7 @@ class GoogleAuthService {
         await AuthNavigationHelper.navigateAfterAuth(
           context,
           user: user,
-          successMessage: 'Successfully authenticated with Google!',
+          successMessage: 'Welcome back!',
         );
         return;
       }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/core/utils/responsive.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/widgets/brand_mark.dart';
 import 'package:frontend/widgets/circle_icon_button.dart';
@@ -33,58 +34,67 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final hPad = Responsive.horizontalPadding(context);
+    final markSize = Responsive.scale(context, 32);
+    final maxW = Responsive.isPhone(context)
+        ? Responsive.contentMaxPhone
+        : Responsive.contentMaxTablet;
 
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg(context),
       resizeToAvoidBottomInset: true,
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 24, 0),
-              child: Row(
-                children: [
-                  if (widget.allowBack) ...[
-                    CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      onTap: () => Navigator.pop(context),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  const BrandMark(markSize: 32, fontSize: 16),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  20,
-                  24,
-                  32 + keyboardInset,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: Responsive.constrain(
+          context: context,
+          maxWidth: maxW,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(hPad - 8, 8, hPad, 0),
+                child: Row(
                   children: [
-                    LoginHeader(isLogin: isLogin),
-                    const SizedBox(height: 22),
-                    AuthToggle(
-                      isLogin: isLogin,
-                      onChanged: (value) {
-                        setState(() {
-                          isLogin = value;
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    isLogin ? const LoginForm() : const SignupForm(),
+                    if (widget.allowBack) ...[
+                      CircleIconButton(
+                        icon: Icons.arrow_back_rounded,
+                        onTap: () => Navigator.pop(context),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    BrandMark(markSize: markSize, fontSize: markSize * 0.5),
                   ],
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    Responsive.isCompactHeight(context) ? 12 : 20,
+                    hPad,
+                    32 + keyboardInset,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LoginHeader(isLogin: isLogin),
+                      const SizedBox(height: 22),
+                      AuthToggle(
+                        isLogin: isLogin,
+                        onChanged: (value) {
+                          setState(() {
+                            isLogin = value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                      isLogin ? const LoginForm() : const SignupForm(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -8,6 +8,7 @@ import '../../../../providers/notification_provider.dart';
 import '../../../../widgets/custom_drawer.dart';
 import '../../../../widgets/app_header.dart';
 import '../../../../widgets/app_theme.dart';
+import 'package:frontend/core/utils/responsive.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/local_db.dart';
 import '../../../../core/services/api_service.dart';
@@ -632,6 +633,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
   @override
   Widget build(BuildContext context) {
     final unread = context.watch<NotificationProvider>().unreadCount;
+    final hPad = Responsive.horizontalPadding(context);
+    final maxW = Responsive.isWide(context)
+        ? Responsive.contentMaxWide
+        : Responsive.isTablet(context)
+            ? Responsive.contentMaxTablet
+            : double.infinity;
 
     return Scaffold(
       key: _scaffoldKey,
@@ -639,11 +646,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
       drawer: const CustomDrawer(),
       appBar: AppHeader(scaffoldKey: _scaffoldKey, showBackButton: false),
       body: SafeArea(
-        child: Column(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxW),
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -655,7 +666,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'Inter',
-                            fontSize: 24,
+                            fontSize: Responsive.scale(context, 24),
                             fontWeight: FontWeight.w700,
                             color: AppTheme.primaryText(context),
                           ),
@@ -760,7 +771,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                         )
                       : ListView.builder(
                           controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: EdgeInsets.symmetric(horizontal: hPad),
                           itemCount: _posts.length + (_hasMore ? 1 : 0),
                           physics: const BouncingScrollPhysics(),
                           itemBuilder: (context, index) {
@@ -821,6 +832,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                         ),
             ),
           ],
+        ),
+          ),
         ),
       ),
       floatingActionButton: FloatingActionButton(

@@ -9,6 +9,7 @@ import 'package:frontend/widgets/app_header.dart';
 import 'package:frontend/src/prep/widgets/module_card.dart';
 import 'package:frontend/widgets/custom_drawer.dart';
 import 'package:frontend/widgets/app_theme.dart';
+import 'package:frontend/core/utils/responsive.dart';
 import 'package:frontend/widgets/app_status_view.dart';
 import '../../../../data/models/prep_module_model.dart';
 import '../dashboard/home/widgets/premium_modal.dart';
@@ -174,6 +175,13 @@ class _PrepScreenState extends State<PrepScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hPad = Responsive.horizontalPadding(context);
+    final maxW = Responsive.isWide(context)
+        ? Responsive.contentMaxWide
+        : Responsive.isTablet(context)
+            ? Responsive.contentMaxTablet
+            : double.infinity;
+
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: AppTheme.scaffoldBg(context),
@@ -182,9 +190,13 @@ class _PrepScreenState extends State<PrepScreen> {
       body: RefreshIndicator(
         onRefresh: _fetchLiveModules,
         color: AppColors.primary,
-        child: SingleChildScrollView(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxW),
+            child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(hPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -192,7 +204,7 @@ class _PrepScreenState extends State<PrepScreen> {
                 'Preparation',
                 style: TextStyle(
                   fontFamily: 'Inter',
-                  fontSize: 24,
+                  fontSize: Responsive.scale(context, 24),
                   fontWeight: FontWeight.w700,
                   color: AppTheme.primaryText(context),
                 ),
@@ -298,7 +310,17 @@ class _PrepScreenState extends State<PrepScreen> {
                   : GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 15, mainAxisSpacing: 15, childAspectRatio: 0.95),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: Responsive.gridColumns(
+                    context,
+                    phone: 2,
+                    tablet: 3,
+                    wide: 4,
+                  ),
+                  crossAxisSpacing: 15,
+                  mainAxisSpacing: 15,
+                  childAspectRatio: 0.95,
+                ),
                 itemCount: _liveModules.length,
                 itemBuilder: (context, index) {
                   final module = _liveModules[index];
@@ -324,6 +346,8 @@ class _PrepScreenState extends State<PrepScreen> {
               _insideItem(context, Icons.gps_fixed, const Color(0xFFEC4899), 'Practice Quizzes', 'Test your understanding after each part'),
               _insideItem(context, Icons.picture_as_pdf_outlined, const Color(0xFF8B5CF6), 'PDF Study Materials', 'Admin-uploaded PDFs, guides, and worksheets'),
             ],
+          ),
+        ),
           ),
         ),
       ),

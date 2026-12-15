@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/core/services/api_service.dart';
+import 'package:frontend/core/services/auth_gate.dart';
 import 'package:frontend/core/services/fcm_token_service.dart';
 import 'package:frontend/core/services/user_notifier.dart';
 import 'package:frontend/core/services/user_profile_cache.dart';
 import 'package:frontend/providers/notification_provider.dart';
 import 'package:frontend/src/auth/signup/preference_selection_screen.dart';
+import 'package:frontend/src/auth/widgets/welcome_success_screen.dart';
 import 'package:frontend/src/dashboard/dashboard_screen.dart';
 
 class AuthNavigationHelper {
@@ -92,38 +94,42 @@ class AuthNavigationHelper {
     BuildContext context, {
     required Map<String, dynamic> user,
     String? successMessage,
+    bool showWelcomeAnimation = true,
   }) async {
     syncUserNotifier(user);
     unawaited(refreshEntitlements());
+    unawaited(AuthGate.markOnboardingSeen());
     _bootstrapRealtime(context);
     if (!context.mounted) return;
-
-    if (successMessage != null && successMessage.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(successMessage),
-          backgroundColor: Colors.green,
-        ),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 450));
-      if (!context.mounted) return;
-    }
 
     // Mobile is always the student app. Admin role never opens Admin-Prototype
     // or any admin web dashboard from Flutter.
     final preference = user['preference'];
     final hasPreference =
         preference != null && preference.toString().trim().isNotEmpty;
-    final userName = user['full_name'] ?? user['name'] ?? 'User';
+    final userName =
+        (user['full_name'] ?? user['name'] ?? 'User').toString();
 
     final Widget destination = hasPreference
         ? const DashboardScreen()
         : PreferenceSelectionScreen(userName: userName);
 
+    final message = (successMessage != null && successMessage.isNotEmpty)
+        ? successMessage
+        : 'Welcome back!';
+
+    final Widget entry = showWelcomeAnimation
+        ? WelcomeSuccessScreen(
+            message: message,
+            userName: userName,
+            destination: destination,
+          )
+        : destination;
+
     // Clear AuthGate/Onboarding (and AuthScreen) so Android back cannot return
     // to the welcome flow after the user has entered the app.
     Navigator.of(context).pushAndRemoveUntil(
-      fadeRoute(destination),
+      fadeRoute(entry),
       (route) => false,
     );
   }

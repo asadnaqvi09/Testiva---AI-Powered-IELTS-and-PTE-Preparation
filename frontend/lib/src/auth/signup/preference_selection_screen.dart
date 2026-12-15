@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/auth_navigation_helper.dart';
 import '../../../core/services/user_notifier.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../widgets/app_theme.dart';
 
 class PreferenceSelectionScreen extends StatefulWidget {
@@ -48,8 +49,7 @@ class _PreferenceSelectionScreenState extends State<PreferenceSelectionScreen> {
           await AuthNavigationHelper.navigateAfterAuth(
             context,
             user: user,
-            successMessage:
-                'Welcome to Testiva! Selected $_selectedPreference track.',
+            successMessage: "You're all set!",
           );
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -88,20 +88,25 @@ class _PreferenceSelectionScreenState extends State<PreferenceSelectionScreen> {
     final ieltsSelectedColor = const Color(0xFF007BFF);
     final pteSelectedColor = const Color(0xFF10B981);
 
+    final hPad = Responsive.horizontalPadding(context);
+
     return Scaffold(
       backgroundColor: scaffoldBg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 25.0, vertical: 20.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 10),
+        child: Responsive.constrain(
+          context: context,
+          maxWidth: Responsive.contentMaxTablet,
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 20.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 10),
 
-                // Top Header Row (Logo & App Name)
-                Row(
+                  // Top Header Row (Logo & App Name)
+                  Row(
                   children: [
                     IconButton(
                       icon: Icon(Icons.arrow_back, color: primaryText),
@@ -332,6 +337,7 @@ class _PreferenceSelectionScreenState extends State<PreferenceSelectionScreen> {
               ],
             ),
           ),
+        ),
         ),
       ),
     );
