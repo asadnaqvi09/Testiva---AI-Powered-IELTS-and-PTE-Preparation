@@ -240,72 +240,71 @@ class _TestivaBottomNav extends StatelessWidget {
         : 4.0;
     // Cap OEM-inflated insets so the bar stays docked (Itel/HiOS etc.).
     final bottomInset = Responsive.safeBottomInset(context);
-    final mediaQuery = MediaQuery.of(context);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: navBg,
-        border: Border(top: BorderSide(color: border)),
-      ),
-      child: MediaQuery(
-        data: mediaQuery.removeViewPadding(removeBottom: true),
+    // Do NOT use Align without heightFactor here: Scaffold gives the
+    // bottomNavigationBar loose full-screen height, and Align expands to
+    // fill it — icons float mid-screen and body gets ~0 height (blank Home).
+    return Material(
+      color: navBg,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: border)),
+        ),
         child: Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
+          padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6 + bottomInset),
           child: Align(
             alignment: Alignment.center,
+            heightFactor: 1.0,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: Responsive.isWide(context)
                     ? Responsive.contentMaxWide
                     : double.infinity,
               ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 6),
-                child: Row(
-                  children: List.generate(items.length, (index) {
-                    final active = currentIndex == index;
-                    final item = items[index];
-                    final color = active ? const Color(0xFF007BFF) : inactive;
-                    return Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onTap(index),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              active ? item.$2 : item.$1,
+              child: Row(
+                children: List.generate(items.length, (index) {
+                  final active = currentIndex == index;
+                  final item = items[index];
+                  final color = active ? const Color(0xFF007BFF) : inactive;
+                  return Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onTap(index),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            active ? item.$2 : item.$1,
+                            color: color,
+                            size: iconSize,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.$3,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: labelSize,
+                              fontWeight:
+                                  active ? FontWeight.w600 : FontWeight.w500,
                               color: color,
-                              size: iconSize,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.$3,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: labelSize,
-                                fontWeight:
-                                    active ? FontWeight.w600 : FontWeight.w500,
-                                color: color,
-                              ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? const Color(0xFF007BFF)
+                                  : Colors.transparent,
+                              shape: BoxShape.circle,
                             ),
-                            const SizedBox(height: 4),
-                            Container(
-                              width: 5,
-                              height: 5,
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? const Color(0xFF007BFF)
-                                    : Colors.transparent,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    );
-                  }),
-                ),
+                    ),
+                  );
+                }),
               ),
             ),
           ),
