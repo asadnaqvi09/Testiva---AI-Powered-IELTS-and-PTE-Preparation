@@ -169,6 +169,9 @@ syncQueue.process(async (job) => {
       cumulativeFeedback.push(MOCK_AI_SKIP_FEEDBACK);
     }
 
+    const writingJobs = [];
+    const speakingJobs = [];
+
     for (const resp of responses) {
       const qType = (resp.question_type || "").toLowerCase();
       const subType = (resp.sub_question_type || "").toLowerCase();
@@ -180,20 +183,38 @@ syncQueue.process(async (job) => {
         qType === "speaking" ||
         ["part_1", "part_2", "part_3"].includes(subType);
       if (isWritingAi) {
+        writingJobs.push(resp);
+      } else if (isSpeakingAi) {
+        speakingJobs.push(resp);
+      }
+    }
+
+    // Parallel per-task eval — fast-path answers finish instantly; real essays still call Gemini.
+    await Promise.all(
+      writingJobs.map(async (resp) => {
         if (!mockAiAllowed) {
           await Progress.updateResponseAiFeedback(
             attemptId,
             resp.question_id,
             MOCK_AI_SKIP_FEEDBACK,
           ).catch(() => {});
-          continue;
+          return;
         }
         try {
-          const essayText = resp.user_answer?.text_essay || (typeof resp.user_answer === "string" ? resp.user_answer : "");
-          const fb = await writingEvaluation.evaluateWriting(userId, attemptId, examType, resp.question_text, essayText, {
-            skipScoreUpdate: true,
-            minWords: resp.min_words || 0,
-          });
+          const essayText =
+            resp.user_answer?.text_essay ||
+            (typeof resp.user_answer === "string" ? resp.user_answer : "");
+          const fb = await writingEvaluation.evaluateWriting(
+            userId,
+            attemptId,
+            examType,
+            resp.question_text,
+            essayText,
+            {
+              skipScoreUpdate: true,
+              minWords: resp.min_words || 0,
+            },
+          );
           const band = Number(fb.overall_band_score) || 0;
           if (band > 0) {
             writingScores.push({
@@ -202,36 +223,67 @@ syncQueue.process(async (job) => {
             });
           }
           const critique = formatFeedbackText(
-            fb.improvement_suggestions || fb.detailed_analysis || fb.general_critique,
+            fb.improvement_suggestions ||
+              fb.detailed_analysis ||
+              fb.general_critique,
           );
           cumulativeFeedback.push(`[Writing Feedback]: ${critique}`);
+          const writingPayload = JSON.stringify({
+            type: "writing",
+            overall_band_score: band,
+            task_response_score: Number(fb.task_response_score) || band,
+            coherence_cohesion_score: Number(fb.coherence_cohesion_score) || band,
+            lexical_resource_score: Number(fb.lexical_resource_score) || band,
+            grammatical_range_score: Number(fb.grammatical_range_score) || band,
+            improvement_tips: critique || `Writing band ${band}`,
+            word_count: Number(fb.word_count) || 0,
+            fast_path: !!fb._fast_path,
+          });
           await Progress.updateResponseAiFeedback(
             attemptId,
             resp.question_id,
-            critique || `Writing band ${band}`,
-          ).catch((e) => console.warn("[AI] per-question writing feedback:", e.message));
+            writingPayload,
+          ).catch((e) =>
+            console.warn("[AI] per-question writing feedback:", e.message),
+          );
         } catch (err) {
-          console.error(`[AI RECOVERY ERROR]: Attempt ID ${attemptId} Writing Evaluation failure: `, err);
+          console.error(
+            `[AI RECOVERY ERROR]: Attempt ID ${attemptId} Writing Evaluation failure: `,
+            err,
+          );
         }
-      } else if (isSpeakingAi) {
+      }),
+    );
+
+    await Promise.all(
+      speakingJobs.map(async (resp) => {
         if (!mockAiAllowed) {
           await Progress.updateResponseAiFeedback(
             attemptId,
             resp.question_id,
             MOCK_AI_SKIP_FEEDBACK,
           ).catch(() => {});
-          continue;
+          return;
         }
         try {
           const sData = resolveSpeakingInput(resp);
           if (!sData.transcribedText && !sData.audioUrl) {
-            console.warn(`[AI RECOVERY]: Attempt ${attemptId} speaking q ${resp.question_id} had no audio/transcript`);
+            console.warn(
+              `[AI RECOVERY]: Attempt ${attemptId} speaking q ${resp.question_id} had no audio/transcript`,
+            );
           }
-          const fb = await speakingEvaluation.evaluateSpeakingTask(userId, attemptId, sData, { skipScoreUpdate: true });
+          const fb = await speakingEvaluation.evaluateSpeakingTask(
+            userId,
+            attemptId,
+            sData,
+            { skipScoreUpdate: true },
+          );
           const band = Number(fb.overall_band_score) || 0;
           if (band > 0) speakingScores.push(band);
           const critique = formatFeedbackText(
-            fb.improvement_tips || fb.improvement_suggestions || fb.detailed_analysis,
+            fb.improvement_tips ||
+              fb.improvement_suggestions ||
+              fb.detailed_analysis,
           );
           cumulativeFeedback.push(`[Speaking Feedback]: ${critique}`);
           const speakingPayload = JSON.stringify({
@@ -249,17 +301,23 @@ syncQueue.process(async (job) => {
             improvement_tips: critique || `Speaking band ${band}`,
             transcribed_text:
               fb.transcribed_text || sData.transcribedText || "",
+            fast_path: !!fb._fast_path,
           });
           await Progress.updateResponseAiFeedback(
             attemptId,
             resp.question_id,
             speakingPayload,
-          ).catch((e) => console.warn("[AI] per-question speaking feedback:", e.message));
+          ).catch((e) =>
+            console.warn("[AI] per-question speaking feedback:", e.message),
+          );
         } catch (err) {
-          console.error(`[AI RECOVERY ERROR]: Attempt ID ${attemptId} Speaking Evaluation failure: `, err);
+          console.error(
+            `[AI RECOVERY ERROR]: Attempt ID ${attemptId} Speaking Evaluation failure: `,
+            err,
+          );
         }
-      }
-    }
+      }),
+    );
     const avgOrZero = (scores) => {
       if (!scores.length) return 0;
       const mean = scores.reduce((a, b) => a + b, 0) / scores.length;

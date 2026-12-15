@@ -5,21 +5,25 @@ import * as aiModel from "../models/ai.model.js";
 import * as progressModel from "../../M4_Progress/models/progress.model.js";
 import { processWritingResponse } from "../processors (Input Cleaning)/writing.processor.js";
 import { scoreWritingFromModel } from "./writing.logic.js";
+import {
+  buildWritingFastPathScore,
+  shouldUseWritingFastPath,
+} from "../utils/writingScoreSanitize.js";
 
 export { scoreWritingFromModel };
 
-export const evaluateWriting = async (userId, attemptId, testType, questionText, studentResponse, isMultipartOptions = {}) => {
-  try {
-    const { processedText, wordCount } = processWritingResponse(studentResponse);
-    const prompt = writingPrompt(`${testType || "IELTS"} Writing`, questionText, processedText);
-    const modelJson = await generateJsonFromPrompt(prompt);
-    const scored = scoreWritingFromModel(modelJson, {
-      examType: testType,
-      wordCount,
-      minWords: isMultipartOptions.minWords || 0,
-    });
-    const detailed = scored.detailed_analysis ?? {};
+const persistWritingScore = async (
+  userId,
+  attemptId,
+  scored,
+  isMultipartOptions = {},
+) => {
+  const detailed = scored.detailed_analysis ?? {};
+  const modelUsed = scored._fast_path ? "fast_path" : GEMINI_MODEL_ID;
 
+  // Mock sync (skipScoreUpdate) stores per-question feedback on user_responses;
+  // avoid wiping shared ai_feedback rows for multi-task attempts.
+  if (!isMultipartOptions.skipScoreUpdate) {
     await aiModel.saveFeedback({
       attempt_id: attemptId,
       user_id: userId,
@@ -28,30 +32,91 @@ export const evaluateWriting = async (userId, attemptId, testType, questionText,
       coherence_cohesion_score: scored.coherence_cohesion_score,
       lexical_resource_score: scored.lexical_resource_score,
       grammatical_range_score: scored.grammatical_range_score,
-      detailed_analysis: typeof detailed === "string" ? detailed : JSON.stringify(detailed),
+      detailed_analysis:
+        typeof detailed === "string" ? detailed : JSON.stringify(detailed),
       improvement_suggestions: scored.improvement_suggestions,
-      model_used: GEMINI_MODEL_ID,
+      model_used: modelUsed,
     });
 
-    if (!isMultipartOptions.skipScoreUpdate) {
-      const fbText = [scored.improvement_suggestions, scored.overall_comment].filter(Boolean).join("\n");
-      await progressModel.updateAttemptScores(attemptId, {
-        overall_band_score: scored.overall_band_score,
-        writing_score: scored.overall_band_score,
-        feedback: fbText || "Writing evaluation complete.",
-        status: "completed",
-      });
-      await progressModel.updateUserStats(userId);
+    const fbText = [scored.improvement_suggestions, scored.overall_comment]
+      .filter(Boolean)
+      .join("\n");
+    await progressModel.updateAttemptScores(attemptId, {
+      overall_band_score: scored.overall_band_score,
+      writing_score: scored.overall_band_score,
+      feedback: fbText || "Writing evaluation complete.",
+      status: "completed",
+    });
+    await progressModel.updateUserStats(userId);
+  }
+
+  return {
+    ...(scored || {}),
+    overall_band_score: scored.overall_band_score,
+    improvement_suggestions: scored.improvement_suggestions,
+    detailed_analysis: detailed,
+  };
+};
+
+export const evaluateWriting = async (
+  userId,
+  attemptId,
+  testType,
+  questionText,
+  studentResponse,
+  isMultipartOptions = {},
+) => {
+  try {
+    let rawText = studentResponse;
+    if (rawText && typeof rawText === "object") {
+      rawText = rawText.text_essay || rawText.text || rawText.essay || "";
+    }
+    rawText = typeof rawText === "string" ? rawText : "";
+
+    // Fast-path: skip Gemini for empty / gibberish / tiny answers.
+    if (shouldUseWritingFastPath(rawText)) {
+      const scored = buildWritingFastPathScore(rawText, testType);
+      console.log(
+        `[Writing] fast_path reason=${scored._fast_path_reason} band=${scored.overall_band_score} attempt=${attemptId}`,
+      );
+      return await persistWritingScore(
+        userId,
+        attemptId,
+        scored,
+        isMultipartOptions,
+      );
     }
 
-    return await aiModel.getFeedbackByAttempt(attemptId);
+    const { processedText, wordCount } = processWritingResponse(studentResponse);
+    const prompt = writingPrompt(
+      `${testType || "IELTS"} Writing`,
+      questionText,
+      processedText,
+    );
+    const modelJson = await generateJsonFromPrompt(prompt);
+    const scored = scoreWritingFromModel(modelJson, {
+      examType: testType,
+      wordCount,
+      minWords: isMultipartOptions.minWords || 0,
+    });
+
+    return await persistWritingScore(
+      userId,
+      attemptId,
+      scored,
+      isMultipartOptions,
+    );
   } catch (error) {
     console.error("Writing Evaluation Error:", error);
     if (!isMultipartOptions.skipScoreUpdate) {
-      await progressModel.updateAttemptScores(attemptId, {
-        status: "failed",
-        feedback: "AI Evaluation failed. Please contact support.",
-      }).catch((err) => console.error("Finalize Error during AI failure:", err));
+      await progressModel
+        .updateAttemptScores(attemptId, {
+          status: "failed",
+          feedback: "AI Evaluation failed. Please contact support.",
+        })
+        .catch((err) =>
+          console.error("Finalize Error during AI failure:", err),
+        );
     }
     throw new Error(`AI Evaluation Failed: ${error.message}`);
   }

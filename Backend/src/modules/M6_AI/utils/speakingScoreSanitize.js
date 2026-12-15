@@ -74,6 +74,45 @@ const applyCap = (feedback, maxBand, tip) => {
 };
 
 /**
+ * Instant low band when transcript is already known to be inadequate (skip Gemini).
+ */
+export const buildSpeakingFastPathFeedback = (transcript) => {
+  const quality = classifySpeakingTranscript(transcript);
+  let band = 1;
+  let tip =
+    "No clear speech was detected. Record a full answer to the question.";
+  if (quality === "placeholder") {
+    band = 1.5;
+    tip =
+      "This response was too short or not a real answer (e.g. only a greeting). Speak in full sentences that address the question.";
+  } else if (quality === "too_short") {
+    band = 2.5;
+    tip =
+      "Answer was underdeveloped. Expand with reasons and examples for a higher band.";
+  } else if (quality === "ok") {
+    return null;
+  }
+  return {
+    overall_band_score: band,
+    fluency_coherence_score: band,
+    lexical_resource_score: band,
+    grammatical_range_score: band,
+    pronunciation_feedback: "Could not assess meaningful speech.",
+    improvement_tips: tip,
+    transcribed_text: String(transcript || "").trim(),
+    task_relevant: false,
+    _eval_source: "fast_path",
+    _fast_path: true,
+    _fast_path_reason: quality,
+  };
+};
+
+export const shouldUseSpeakingFastPath = (transcript) => {
+  const q = classifySpeakingTranscript(transcript);
+  return q === "empty" || q === "placeholder" || q === "too_short";
+};
+
+/**
  * Cap inflated Gemini scores when transcript quality is clearly inadequate.
  */
 export const sanitizeSpeakingFeedback = (feedbackJson, transcriptHint = "") => {

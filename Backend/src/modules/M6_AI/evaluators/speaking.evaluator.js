@@ -13,26 +13,32 @@ import {
 } from "../processors (Input Cleaning)/speaking.processor.js";
 import * as aiModel from "../models/ai.model.js";
 import * as progressModel from "../../M4_Progress/models/progress.model.js";
-import { sanitizeSpeakingFeedback } from "../utils/speakingScoreSanitize.js";
+import {
+  sanitizeSpeakingFeedback,
+  buildSpeakingFastPathFeedback,
+  shouldUseSpeakingFastPath,
+} from "../utils/speakingScoreSanitize.js";
 
 const persistSpeakingFeedback = async (userId, attemptId, feedbackJson, options = {}) => {
-  await aiModel.saveFeedback({
-    attempt_id: attemptId,
-    user_id: userId,
-    overall_band_score: feedbackJson.overall_band_score,
-    task_response_score: feedbackJson.fluency_coherence_score,
-    coherence_cohesion_score: feedbackJson.fluency_coherence_score,
-    lexical_resource_score: feedbackJson.lexical_resource_score,
-    grammatical_range_score: feedbackJson.grammatical_range_score,
-    detailed_analysis: JSON.stringify({
-      pronunciation: feedbackJson.pronunciation_feedback,
-      source: feedbackJson._eval_source || "text",
-    }),
-    improvement_suggestions: feedbackJson.improvement_tips,
-    model_used: GEMINI_MODEL_ID,
-  });
-
+  // Mock sync uses per-question rows; skip shared ai_feedback wipe when aggregating.
   if (!options.skipScoreUpdate) {
+    await aiModel.saveFeedback({
+      attempt_id: attemptId,
+      user_id: userId,
+      overall_band_score: feedbackJson.overall_band_score,
+      task_response_score: feedbackJson.fluency_coherence_score,
+      coherence_cohesion_score: feedbackJson.fluency_coherence_score,
+      lexical_resource_score: feedbackJson.lexical_resource_score,
+      grammatical_range_score: feedbackJson.grammatical_range_score,
+      detailed_analysis: JSON.stringify({
+        pronunciation: feedbackJson.pronunciation_feedback,
+        source: feedbackJson._eval_source || "text",
+      }),
+      improvement_suggestions: feedbackJson.improvement_tips,
+      model_used:
+        feedbackJson._fast_path ? "fast_path" : GEMINI_MODEL_ID,
+    });
+
     await progressModel.updateAttemptScores(attemptId, {
       overall_band_score: feedbackJson.overall_band_score,
       speaking_score: feedbackJson.overall_band_score,
@@ -40,9 +46,9 @@ const persistSpeakingFeedback = async (userId, attemptId, feedbackJson, options 
       status: "completed",
     });
     await progressModel.updateUserStats(userId);
+    return aiModel.getFeedbackByAttempt(attemptId);
   }
-
-  return aiModel.getFeedbackByAttempt(attemptId);
+  return feedbackJson;
 };
 
 const evaluateFromTranscript = async (transcriptionData) => {
@@ -87,6 +93,36 @@ export const evaluateSpeakingTask = async (
     const audioUrl =
       data.audioUrl || data.audio_response_url || data.audio_url || null;
 
+    // Fast-path when transcript already proves a non-answer (skip Gemini).
+    const knownTranscript = String(data.transcribedText || "").trim();
+    if (knownTranscript && shouldUseSpeakingFastPath(knownTranscript)) {
+      const fast = buildSpeakingFastPathFeedback(knownTranscript);
+      console.log(
+        `[Speaking] fast_path reason=${fast._fast_path_reason} band=${fast.overall_band_score} attempt=${attemptId}`,
+      );
+      await persistSpeakingFeedback(
+        userId,
+        attemptId,
+        fast,
+        isMultipartOptions,
+      );
+      return fast;
+    }
+
+    // No audio and no usable speech → instant empty score.
+    if (!audioUrl && shouldUseSpeakingFastPath(knownTranscript || "No speech detected")) {
+      const fast = buildSpeakingFastPathFeedback(
+        knownTranscript || "No speech detected",
+      );
+      await persistSpeakingFeedback(
+        userId,
+        attemptId,
+        fast,
+        isMultipartOptions,
+      );
+      return fast;
+    }
+
     let feedbackJson = null;
     if (audioUrl && !isMultipartOptions.forceTextOnly) {
       try {
@@ -118,6 +154,22 @@ export const evaluateSpeakingTask = async (
       if (!String(data.transcribedText || "").trim()) {
         data.transcribedText = "No speech detected";
       }
+
+      // After STT: skip Gemini if transcript is empty / placeholder / tiny.
+      if (shouldUseSpeakingFastPath(data.transcribedText)) {
+        const fast = buildSpeakingFastPathFeedback(data.transcribedText);
+        console.log(
+          `[Speaking] fast_path after STT reason=${fast._fast_path_reason} attempt=${attemptId}`,
+        );
+        await persistSpeakingFeedback(
+          userId,
+          attemptId,
+          fast,
+          isMultipartOptions,
+        );
+        return fast;
+      }
+
       feedbackJson = await evaluateFromTranscript(data);
     }
 
