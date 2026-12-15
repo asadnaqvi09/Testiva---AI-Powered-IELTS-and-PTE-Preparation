@@ -1,53 +1,49 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/widgets/app_theme.dart';
 
-/// Compact CTA + optional progress for Plan 1 offline pack download.
+/// Summary entry that opens the Offline Downloads screen.
 class DownloadOfflinePackButton extends StatelessWidget {
-  final bool isDownloading;
   final bool isOnline;
   final int cachedCount;
   final int totalCount;
-  final double? progress;
-  final String? progressLabel;
+  final bool hasActiveDownload;
   final VoidCallback? onPressed;
 
   const DownloadOfflinePackButton({
     super.key,
-    required this.isDownloading,
     required this.isOnline,
     required this.cachedCount,
     required this.totalCount,
-    this.progress,
-    this.progressLabel,
+    this.hasActiveDownload = false,
     this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
     final ready = totalCount > 0 && cachedCount >= totalCount;
-    final partial = cachedCount > 0 && cachedCount < totalCount;
+    final available = (totalCount - cachedCount).clamp(0, totalCount);
 
     String subtitle;
-    if (!isOnline && !isDownloading) {
+    if (!isOnline) {
       subtitle = ready
           ? '$cachedCount test(s) ready offline'
-          : partial
-              ? '$cachedCount of $totalCount cached — connect to finish download'
+          : cachedCount > 0
+              ? '$cachedCount ready · $available need Wi‑Fi to download'
               : 'Connect once to download mocks for offline use';
-    } else if (isDownloading) {
-      subtitle = progressLabel ?? 'Downloading offline pack…';
+    } else if (hasActiveDownload) {
+      subtitle = '$cachedCount ready · download in progress — tap to manage';
     } else if (ready) {
-      subtitle = '$cachedCount test(s) ready — tap to refresh pack';
-    } else if (partial) {
-      subtitle = '$cachedCount of $totalCount cached — tap to finish';
+      subtitle = '$cachedCount test(s) ready offline — tap to manage';
+    } else if (cachedCount > 0) {
+      subtitle = '$cachedCount ready · $available available to download';
     } else {
-      subtitle = 'Save list, questions & listening audio for rural / offline use';
+      subtitle = 'Download mocks to take tests without internet';
     }
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: (isDownloading || onPressed == null) ? null : onPressed,
+        onTap: onPressed,
         borderRadius: BorderRadius.circular(14),
         child: Ink(
           width: double.infinity,
@@ -62,24 +58,24 @@ class DownloadOfflinePackButton extends StatelessWidget {
             ),
             boxShadow: AppTheme.cardShadow(context),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Icon(
-                    ready
-                        ? Icons.offline_pin_rounded
-                        : Icons.download_for_offline_outlined,
-                    size: 22,
-                    color: ready
-                        ? const Color(0xFF16A34A)
-                        : const Color(0xFF2563EB),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      ready ? 'Offline pack ready' : 'Download for offline',
+              Icon(
+                ready
+                    ? Icons.offline_pin_rounded
+                    : Icons.download_for_offline_outlined,
+                size: 22,
+                color: ready
+                    ? const Color(0xFF16A34A)
+                    : const Color(0xFF2563EB),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Offline downloads',
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontWeight: FontWeight.w700,
@@ -87,44 +83,32 @@ class DownloadOfflinePackButton extends StatelessWidget {
                         color: AppTheme.primaryText(context),
                       ),
                     ),
-                  ),
-                  if (isDownloading)
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else
-                    Icon(
-                      Icons.chevron_right,
-                      color: AppTheme.secondaryText(context),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 12,
+                        height: 1.35,
+                        color: AppTheme.secondaryText(context),
+                      ),
                     ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  height: 1.35,
-                  color: AppTheme.secondaryText(context),
+                  ],
                 ),
               ),
-              if (isDownloading) ...[
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: (progress != null && progress! > 0)
-                        ? progress!.clamp(0.0, 1.0)
-                        : null,
-                    minHeight: 6,
-                    backgroundColor: const Color(0xFFE2E8F0),
-                    color: const Color(0xFF2563EB),
+              if (hasActiveDownload)
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 ),
-              ],
+              Icon(
+                Icons.chevron_right,
+                color: AppTheme.secondaryText(context),
+              ),
             ],
           ),
         ),

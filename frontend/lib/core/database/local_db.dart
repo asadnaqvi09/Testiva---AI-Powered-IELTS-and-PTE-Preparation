@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -17,7 +18,7 @@ class LocalDb {
     final dbPath = await getDatabasesPath();
     return openDatabase(
       join(dbPath, 'testiva_offline.db'),
-      version: 9,
+      version: 10,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createAudioCacheTable(db);
@@ -25,6 +26,7 @@ class LocalDb {
         await _createPrepCacheTables(db);
         await _createCommunityDraftsTable(db);
         await _createOfflinePacksTable(db);
+        await _createOfflineDownloadJobsTable(db);
         await _ensureProvisionalColumn(db);
         await _ensureAttemptUserIdColumn(db);
         await _ensureSyncJobIdColumn(db);
@@ -53,6 +55,9 @@ class LocalDb {
         }
         if (oldVersion < 9) {
           await _ensureSyncJobIdColumn(db);
+        }
+        if (oldVersion < 10) {
+          await _createOfflineDownloadJobsTable(db);
         }
       },
     );
@@ -96,6 +101,21 @@ class LocalDb {
         cached_count INTEGER NOT NULL DEFAULT 0,
         audio_count INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'idle',
+        last_error TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createOfflineDownloadJobsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS offline_download_jobs (
+        test_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        exam_type TEXT,
+        status TEXT NOT NULL DEFAULT 'idle',
+        progress REAL NOT NULL DEFAULT 0,
+        message TEXT,
         last_error TEXT,
         updated_at TEXT NOT NULL
       )
@@ -407,6 +427,93 @@ class LocalDb {
         .map((r) => r['test_id']?.toString() ?? '')
         .where((id) => id.isNotEmpty)
         .toSet();
+  }
+
+  Future<void> deleteCachedTest(String testId) async {
+    final db = await database;
+    await db.delete(
+      'cached_tests',
+      where: 'test_id = ?',
+      whereArgs: [testId],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getCachedAudioRowsForTest(
+    String testId,
+  ) async {
+    final db = await database;
+    return db.query(
+      'cached_audio',
+      where: 'test_id = ?',
+      whereArgs: [testId],
+    );
+  }
+
+  Future<void> deleteCachedAudioForTest(String testId) async {
+    final rows = await getCachedAudioRowsForTest(testId);
+    for (final row in rows) {
+      final path = row['local_path']?.toString();
+      if (path == null || path.isEmpty) continue;
+      try {
+        final file = File(path);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (_) {}
+    }
+    final db = await database;
+    await db.delete(
+      'cached_audio',
+      where: 'test_id = ?',
+      whereArgs: [testId],
+    );
+  }
+
+  /// Removes runtime JSON, audio files/rows, and download job for a test.
+  Future<void> deleteOfflineTest(String testId) async {
+    await deleteCachedAudioForTest(testId);
+    await deleteCachedTest(testId);
+    await deleteOfflineDownloadJob(testId);
+  }
+
+  Future<void> upsertOfflineDownloadJob({
+    required String testId,
+    required String title,
+    String? examType,
+    required String status,
+    double progress = 0,
+    String? message,
+    String? lastError,
+  }) async {
+    final db = await database;
+    await db.insert(
+      'offline_download_jobs',
+      {
+        'test_id': testId,
+        'title': title,
+        'exam_type': examType,
+        'status': status,
+        'progress': progress,
+        'message': message,
+        'last_error': lastError,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getAllOfflineDownloadJobs() async {
+    final db = await database;
+    return db.query('offline_download_jobs', orderBy: 'updated_at DESC');
+  }
+
+  Future<void> deleteOfflineDownloadJob(String testId) async {
+    final db = await database;
+    await db.delete(
+      'offline_download_jobs',
+      where: 'test_id = ?',
+      whereArgs: [testId],
+    );
   }
 
   Future<void> saveOfflinePackMeta({

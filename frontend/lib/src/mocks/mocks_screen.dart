@@ -4,16 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/core/utils/responsive.dart';
+import 'package:provider/provider.dart';
 import '../../core/database/local_db.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/connectivity_service.dart';
-import '../../core/services/offline_pack_service.dart';
+import '../../core/services/offline_download_manager.dart';
 import '../../core/services/user_notifier.dart';
 import '../../data/demo/demo_mock_catalog.dart';
 import '../../data/models/mock_test_model.dart';
 import '../../widgets/app_header.dart';
 import '../../widgets/app_status_view.dart';
 import '../../widgets/custom_drawer.dart';
+import 'offline_downloads_screen.dart';
 import 'test_overview_screen.dart';
 import 'widgets/download_offline_pack_button.dart';
 import 'widgets/mock_test_card.dart';
@@ -39,9 +41,7 @@ class _MocksScreenState extends State<MocksScreen> {
   String _filter = 'All';
   Set<String> _offlineReadyIds = {};
   bool _isOnline = true;
-  bool _packDownloading = false;
-  double _packProgress = 0;
-  String _packProgressLabel = '';
+  OfflineDownloadManager? _downloadManager;
 
   @override
   void initState() {
@@ -50,6 +50,17 @@ class _MocksScreenState extends State<MocksScreen> {
     ConnectivityService.instance.addListener(_onConnectivityChanged);
     _isOnline = ConnectivityService.instance.isOnline;
     _fetchMocks();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final manager = context.read<OfflineDownloadManager>();
+    if (!identical(_downloadManager, manager)) {
+      _downloadManager?.removeListener(_onDownloadManagerChanged);
+      _downloadManager = manager;
+      _downloadManager!.addListener(_onDownloadManagerChanged);
+    }
   }
 
   void _onUserChanged() {
@@ -61,17 +72,28 @@ class _MocksScreenState extends State<MocksScreen> {
     setState(() => _isOnline = online);
   }
 
+  void _onDownloadManagerChanged() {
+    if (!mounted) return;
+    setState(() => _offlineReadyIds = _downloadManager?.readyIds ?? {});
+  }
+
   @override
   void dispose() {
     UserNotifier.notifier.removeListener(_onUserChanged);
     ConnectivityService.instance.removeListener(_onConnectivityChanged);
+    _downloadManager?.removeListener(_onDownloadManagerChanged);
     super.dispose();
   }
 
   Future<void> _refreshOfflineReadyIds() async {
-    final ids = await LocalDb.instance.getCachedTestIds();
+    final manager = context.read<OfflineDownloadManager>();
+    if (_downloadableMocks.isNotEmpty) {
+      await manager.syncFromMocks(_downloadableMocks);
+    } else {
+      await manager.refreshCompleteness();
+    }
     if (!mounted) return;
-    setState(() => _offlineReadyIds = ids);
+    setState(() => _offlineReadyIds = manager.readyIds);
   }
 
   List<MockTest> get _downloadableMocks =>
@@ -240,10 +262,7 @@ class _MocksScreenState extends State<MocksScreen> {
     unawaited(_refreshOfflineReadyIds());
   }
 
-  Future<void> _downloadOfflinePack() async {
-    final examType = _examQuery;
-    if (examType == null) return;
-
+  Future<void> _openOfflineDownloads() async {
     final targets = _downloadableMocks;
     if (targets.isEmpty) {
       if (!mounted) return;
@@ -253,50 +272,17 @@ class _MocksScreenState extends State<MocksScreen> {
       return;
     }
 
-    if (!_isOnline) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Connect to the internet to download the offline pack.'),
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OfflineDownloadsScreen(
+          mocks: targets,
+          examType: _examQuery,
         ),
-      );
-      return;
-    }
-
-    setState(() {
-      _packDownloading = true;
-      _packProgress = 0;
-      _packProgressLabel = 'Starting download…';
-    });
-
-    final result = await OfflinePackService.instance.downloadPack(
-      examType: examType,
-      mocks: targets,
-      onProgress: (p) {
-        if (!mounted) return;
-        setState(() {
-          _packProgress = p.fraction;
-          _packProgressLabel = p.message;
-        });
-      },
+      ),
     );
-
-    await _refreshOfflineReadyIds();
-
     if (!mounted) return;
-    setState(() {
-      _packDownloading = false;
-      _packProgress = result.success ? 1 : _packProgress;
-      _packProgressLabel = '';
-    });
-
-    final failed = result.failedTestIds.length;
-    final msg = result.success
-        ? failed == 0
-            ? 'Offline pack ready: ${result.cachedTests} test(s), ${result.audioFiles} audio file(s).'
-            : 'Partial pack: ${result.cachedTests} ready, $failed failed.'
-        : (result.error ?? 'Offline pack download failed.');
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    await _refreshOfflineReadyIds();
   }
 
   Future<bool> _loadCachedMocks(String examType) async {
@@ -447,15 +433,14 @@ class _MocksScreenState extends State<MocksScreen> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               child: DownloadOfflinePackButton(
-                isDownloading: _packDownloading,
                 isOnline: _isOnline,
                 cachedCount: _downloadableMocks
                     .where((m) => _offlineReadyIds.contains(m.id))
                     .length,
                 totalCount: _downloadableMocks.length,
-                progress: _packProgress,
-                progressLabel: _packProgressLabel,
-                onPressed: _packDownloading ? null : _downloadOfflinePack,
+                hasActiveDownload:
+                    context.watch<OfflineDownloadManager>().hasActiveDownload,
+                onPressed: _openOfflineDownloads,
               ),
             ),
           ],

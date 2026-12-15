@@ -12,6 +12,7 @@ import 'package:frontend/core/services/fcm_token_service.dart';
 import 'package:frontend/core/services/offline_sync_service.dart';
 import 'package:frontend/core/services/secure_session_store.dart';
 import 'package:frontend/core/services/user_profile_cache.dart';
+import 'package:frontend/core/services/offline_download_manager.dart';
 import 'package:frontend/providers/theme_provider.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/providers/feedback_provider.dart';
@@ -66,6 +67,9 @@ void main() async {
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => FeedbackProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider<OfflineDownloadManager>.value(
+          value: OfflineDownloadManager.instance,
+        ),
       ],
       child: const TestivaApp(),
     ),

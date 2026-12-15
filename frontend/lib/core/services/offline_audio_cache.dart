@@ -55,10 +55,27 @@ class OfflineAudioCache {
     return urls;
   }
 
+  /// True when runtime JSON exists and every listening audio URL is on disk.
+  static Future<bool> isTestFullyCached(String testId) async {
+    final runtime = await LocalDb.instance.getCachedTestRuntime(testId);
+    if (runtime == null) return false;
+    final data = runtime['data'];
+    if (data is! Map) return false;
+    final payload = Map<String, dynamic>.from(data);
+    final urls = extractAudioUrls(payload);
+    for (final url in urls) {
+      final path = await LocalDb.instance.getCachedAudioPath(url);
+      if (path == null || !File(path).existsSync()) return false;
+    }
+    return true;
+  }
+
+  /// Returns false from [shouldContinue] to stop between files (pause/cancel).
   static Future<AudioCacheResult> cacheFromRuntimePayload({
     required String testId,
     required Map<String, dynamic> payload,
     void Function(AudioCacheProgress)? onProgress,
+    Future<bool> Function()? shouldContinue,
   }) async {
     final urls = extractAudioUrls(payload).toList();
     if (urls.isEmpty) {
@@ -86,6 +103,9 @@ class OfflineAudioCache {
     var failed = 0;
 
     for (var i = 0; i < urls.length; i++) {
+      if (shouldContinue != null && !await shouldContinue()) {
+        break;
+      }
       final url = urls[i];
       onProgress?.call(AudioCacheProgress(
         done: i,
@@ -122,7 +142,7 @@ class OfflineAudioCache {
     }
 
     onProgress?.call(AudioCacheProgress(
-      done: urls.length,
+      done: downloaded + skipped + failed,
       total: urls.length,
     ));
 
