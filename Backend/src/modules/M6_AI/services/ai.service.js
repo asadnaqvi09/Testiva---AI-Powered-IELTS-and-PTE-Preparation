@@ -155,12 +155,30 @@ export const processFullTestAI = async (attemptId) => {
       );
       const band = Number(fb.overall_band_score) || 0;
       if (band > 0) speakingScores.push(band);
-      const critique = formatFeedbackText(fb.improvement_suggestions || fb.detailed_analysis);
+      const critique = formatFeedbackText(
+        fb.improvement_tips || fb.improvement_suggestions || fb.detailed_analysis,
+      );
       feedbackTexts.push(`Speaking Feedback: ${critique}`);
+      const speakingPayload = JSON.stringify({
+        type: "speaking",
+        overall_band_score: band,
+        fluency_coherence_score: Number(fb.fluency_coherence_score) || 0,
+        lexical_resource_score: Number(fb.lexical_resource_score) || 0,
+        grammatical_range_score: Number(fb.grammatical_range_score) || 0,
+        pronunciation_feedback:
+          typeof fb.pronunciation_feedback === "string"
+            ? fb.pronunciation_feedback
+            : fb.pronunciation_feedback
+              ? String(fb.pronunciation_feedback)
+              : "",
+        improvement_tips: critique || `Speaking band ${band}`,
+        transcribed_text:
+          fb.transcribed_text || transcriptionData.transcribedText || "",
+      });
       await progressModel.updateResponseAiFeedback(
         attemptId,
         sr.question_id,
-        critique || `Speaking band ${band}`,
+        speakingPayload,
       ).catch(() => {});
     } catch (err) {
       console.error("Async Mock Speaking Processing Failed:", err);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/database/local_db.dart';
@@ -44,6 +45,10 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
   int _pollCount = 0;
   NotificationProvider? _notifProvider;
   bool _pollTimedOut = false;
+  final AudioPlayer _reviewPlayer = AudioPlayer();
+  StreamSubscription? _reviewPlayerSub;
+  String? _playingReviewUrl;
+  bool _reviewPlaying = false;
 
   @override
   void initState() {
@@ -55,6 +60,14 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
       _fetchResults();
       if (_isPending) _startPolling();
     }
+    _reviewPlayerSub = _reviewPlayer.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() {
+          _reviewPlaying = false;
+          _playingReviewUrl = null;
+        });
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       try {
@@ -114,8 +127,84 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _reviewPlayerSub?.cancel();
+    unawaited(_reviewPlayer.dispose());
     _notifProvider?.removeListener(_onNotificationUpdate);
     super.dispose();
+  }
+
+  Future<void> _toggleReviewAudio(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    try {
+      if (_reviewPlaying && _playingReviewUrl == trimmed) {
+        await _reviewPlayer.stop();
+        if (!mounted) return;
+        setState(() {
+          _reviewPlaying = false;
+          _playingReviewUrl = null;
+        });
+        return;
+      }
+      await _reviewPlayer.stop();
+      await _reviewPlayer.play(UrlSource(trimmed));
+      if (!mounted) return;
+      setState(() {
+        _reviewPlaying = true;
+        _playingReviewUrl = trimmed;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not play your speaking response.')),
+      );
+    }
+  }
+
+  /// Parse structured speaking AI JSON; plain tip strings stay as tips-only.
+  Map<String, dynamic>? _parseSpeakingFeedback(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    final text = raw.toString().trim();
+    if (text.isEmpty) return null;
+    if (text.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return {'improvement_tips': text, 'type': 'speaking_legacy'};
+  }
+
+  String _speakingQualityLabel(double band) {
+    if (band <= 0) return 'Pending';
+    if (band >= 6.5) return 'Strong';
+    if (band >= 5.0) return 'Developing';
+    return 'Needs work';
+  }
+
+  Color _speakingQualityColor(double band) {
+    if (band <= 0) return Colors.blueGrey;
+    if (band >= 6.5) return const Color(0xFF16A34A);
+    if (band >= 5.0) return const Color(0xFFF59E0B);
+    return const Color(0xFFDC2626);
+  }
+
+  bool _modulePresent({
+    required String sectionKey,
+    required Map<String, dynamic> mod,
+    required double score,
+    required List reviewList,
+  }) {
+    if (_parseInt(mod['total']) > 0) return true;
+    if (mod['pending'] == true) return true;
+    if (score > 0) return true;
+    for (final q in reviewList) {
+      if (q is! Map) continue;
+      final section = (q['section_type']?.toString() ?? '').toLowerCase();
+      if (section == sectionKey) return true;
+    }
+    return false;
   }
 
   Future<void> _fetchResults({bool silent = false}) async {
@@ -470,39 +559,80 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  SkillScoresRow(
-                    skills: [
-                      SkillScore(
-                        label: 'Reading',
-                        icon: Icons.menu_book_outlined,
-                        color: Colors.purple,
-                        band: rScore,
-                        subtitle: rTotal > 0 ? '$rCorrect/$rTotal' : '',
-                      ),
-                      SkillScore(
-                        label: 'Listening',
-                        icon: Icons.headphones_outlined,
-                        color: Colors.green,
-                        band: lScore,
-                        subtitle: lTotal > 0 ? '$lCorrect/$lTotal' : '',
-                      ),
-                      SkillScore(
-                        label: 'Writing',
-                        icon: Icons.edit_outlined,
-                        color: Colors.orange,
-                        band: wScore,
-                        pending: writingPending && wScore <= 0,
-                        subtitle: writingPending && wScore <= 0 ? 'AI…' : '',
-                      ),
-                      SkillScore(
-                        label: 'Speaking',
-                        icon: Icons.mic_none_rounded,
-                        color: Colors.pink,
-                        band: sScore,
-                        pending: speakingPending && sScore <= 0,
-                        subtitle: speakingPending && sScore <= 0 ? 'AI…' : '',
-                      ),
-                    ],
+                  Builder(
+                    builder: (context) {
+                      final skills = <SkillScore>[];
+                      if (_modulePresent(
+                        sectionKey: 'reading',
+                        mod: readingMod,
+                        score: rScore,
+                        reviewList: reviewList,
+                      )) {
+                        skills.add(SkillScore(
+                          label: 'Reading',
+                          icon: Icons.menu_book_outlined,
+                          color: Colors.purple,
+                          band: rScore,
+                          subtitle: rTotal > 0 ? '$rCorrect/$rTotal' : '',
+                        ));
+                      }
+                      if (_modulePresent(
+                        sectionKey: 'listening',
+                        mod: listeningMod,
+                        score: lScore,
+                        reviewList: reviewList,
+                      )) {
+                        skills.add(SkillScore(
+                          label: 'Listening',
+                          icon: Icons.headphones_outlined,
+                          color: Colors.green,
+                          band: lScore,
+                          subtitle: lTotal > 0 ? '$lCorrect/$lTotal' : '',
+                        ));
+                      }
+                      if (_modulePresent(
+                        sectionKey: 'writing',
+                        mod: writingMod,
+                        score: wScore,
+                        reviewList: reviewList,
+                      )) {
+                        skills.add(SkillScore(
+                          label: 'Writing',
+                          icon: Icons.edit_outlined,
+                          color: Colors.orange,
+                          band: wScore,
+                          pending: writingPending && wScore <= 0,
+                          subtitle:
+                              writingPending && wScore <= 0 ? 'AI…' : '',
+                        ));
+                      }
+                      if (_modulePresent(
+                        sectionKey: 'speaking',
+                        mod: speakingMod,
+                        score: sScore,
+                        reviewList: reviewList,
+                      )) {
+                        skills.add(SkillScore(
+                          label: 'Speaking',
+                          icon: Icons.mic_none_rounded,
+                          color: Colors.pink,
+                          band: sScore,
+                          pending: speakingPending && sScore <= 0,
+                          subtitle:
+                              speakingPending && sScore <= 0 ? 'AI…' : '',
+                        ));
+                      }
+                      if (skills.isEmpty) {
+                        return Text(
+                          'No module scores available yet.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.secondaryText(context),
+                          ),
+                        );
+                      }
+                      return SkillScoresRow(skills: skills);
+                    },
                   ),
                   const SizedBox(height: 12),
                   if (showObjectiveStats)
@@ -571,11 +701,23 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                   final q = reviewList[index] as Map<String, dynamic>;
                   final section =
                       (q['section_type']?.toString() ?? '').toLowerCase();
+                  final isSpeaking = section == 'speaking';
                   final isAi =
-                      section == 'writing' || section == 'speaking';
+                      section == 'writing' || isSpeaking;
                   final hasGrade = q['is_correct'] != null;
                   final isCorrect = q['is_correct'] as bool? ?? false;
                   final audioUrl = q['audio_response_url']?.toString();
+                  final speakingFb =
+                      isSpeaking ? _parseSpeakingFeedback(q['ai_feedback_per_question']) : null;
+                  final speakingBand = speakingFb != null
+                      ? _parseDouble(speakingFb['overall_band_score'])
+                      : 0.0;
+                  final qualityLabel = isSpeaking && speakingBand > 0
+                      ? _speakingQualityLabel(speakingBand)
+                      : null;
+                  final qualityColor = isSpeaking
+                      ? _speakingQualityColor(speakingBand)
+                      : null;
                   final userAns = _formatAnswer(
                     q['your_answer'],
                     audioUrl: audioUrl,
@@ -583,6 +725,9 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                   );
                   final typeRaw = q['sub_type']?.toString() ?? q['type']?.toString() ?? '';
                   final typeLabel = TestRuntimeParser.chipLabel(typeRaw.isNotEmpty ? typeRaw : (q['type']?.toString() ?? ''));
+                  final hasAudio = audioUrl != null && audioUrl.trim().isNotEmpty;
+                  final isThisPlaying =
+                      _reviewPlaying && _playingReviewUrl == audioUrl?.trim();
 
                   return Container(
                     padding: const EdgeInsets.all(12),
@@ -599,29 +744,37 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                           children: [
                             CircleAvatar(
                               radius: 12,
-                              backgroundColor: isAi
-                                  ? const Color(0xFFFFF7ED)
-                                  : !hasGrade
-                                      ? const Color(0xFFF1F5F9)
-                                      : isCorrect
-                                          ? const Color(0xFFE6F4EA)
-                                          : const Color(0xFFFCE8E6),
+                              backgroundColor: isSpeaking && qualityColor != null && speakingBand > 0
+                                  ? qualityColor.withValues(alpha: 0.15)
+                                  : isAi
+                                      ? const Color(0xFFFFF7ED)
+                                      : !hasGrade
+                                          ? const Color(0xFFF1F5F9)
+                                          : isCorrect
+                                              ? const Color(0xFFE6F4EA)
+                                              : const Color(0xFFFCE8E6),
                               child: Icon(
-                                isAi
-                                    ? Icons.psychology
-                                    : !hasGrade
-                                        ? Icons.remove
-                                        : isCorrect
-                                            ? Icons.check
-                                            : Icons.close,
+                                isSpeaking && speakingBand > 0
+                                    ? (speakingBand >= 5.0
+                                        ? Icons.check
+                                        : Icons.close)
+                                    : isAi
+                                        ? Icons.psychology
+                                        : !hasGrade
+                                            ? Icons.remove
+                                            : isCorrect
+                                                ? Icons.check
+                                                : Icons.close,
                                 size: 14,
-                                color: isAi
-                                    ? Colors.orange
-                                    : !hasGrade
-                                        ? Colors.blueGrey
-                                        : isCorrect
-                                            ? Colors.green
-                                            : Colors.red,
+                                color: isSpeaking && qualityColor != null && speakingBand > 0
+                                    ? qualityColor
+                                    : isAi
+                                        ? Colors.orange
+                                        : !hasGrade
+                                            ? Colors.blueGrey
+                                            : isCorrect
+                                                ? Colors.green
+                                                : Colors.red,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -655,6 +808,38 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                                           ),
                                         ),
                                       ),
+                                      if (qualityLabel != null) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: qualityColor!
+                                                .withValues(alpha: 0.12),
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            qualityLabel,
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: qualityColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      if (speakingBand > 0) ...[
+                                        const Spacer(),
+                                        Text(
+                                          'Band ${speakingBand.toStringAsFixed(speakingBand % 1 == 0 ? 0 : 1)}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.primaryText(context),
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                   const SizedBox(height: 4),
@@ -673,33 +858,110 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                         const SizedBox(height: 12),
                         const Divider(height: 1),
                         const SizedBox(height: 8),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (section == 'speaking' &&
-                                audioUrl != null &&
-                                audioUrl.trim().isNotEmpty) ...[
-                              Icon(
-                                Icons.mic,
-                                size: 14,
-                                color: Colors.pink.shade400,
+                        if (isSpeaking && hasAudio)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: OutlinedButton.icon(
+                              onPressed: () => _toggleReviewAudio(audioUrl!),
+                              icon: Icon(
+                                isThisPlaying ? Icons.pause : Icons.play_arrow,
+                                size: 18,
                               ),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: Text(
-                                'Your response: ${userAns.trim().isNotEmpty ? userAns : "Not answered"}',
-                                style: TextStyle(
-                                  color: userAns.trim().isNotEmpty
-                                      ? Colors.grey.shade700
-                                      : Colors.red.shade400,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                              label: Text(
+                                isThisPlaying
+                                    ? 'Pause my response'
+                                    : 'Play my response',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF0066F5),
+                                side: const BorderSide(color: Color(0xFFBFDBFE)),
+                              ),
+                            ),
+                          )
+                        else
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (isSpeaking) ...[
+                                Icon(
+                                  Icons.mic,
+                                  size: 14,
+                                  color: Colors.pink.shade400,
                                 ),
+                                const SizedBox(width: 6),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  'Your response: ${userAns.trim().isNotEmpty ? userAns : "Not answered"}',
+                                  style: TextStyle(
+                                    color: userAns.trim().isNotEmpty
+                                        ? Colors.grey.shade700
+                                        : Colors.red.shade400,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (isSpeaking &&
+                            speakingFb != null &&
+                            (speakingFb['transcribed_text']?.toString() ?? '')
+                                .trim()
+                                .isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Transcript: ${speakingFb['transcribed_text']}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.secondaryText(context),
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                        if (isSpeaking &&
+                            speakingFb != null &&
+                            speakingBand > 0) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              _criteriaChip(
+                                context,
+                                'Fluency',
+                                _parseDouble(
+                                    speakingFb['fluency_coherence_score']),
+                              ),
+                              _criteriaChip(
+                                context,
+                                'Lexical',
+                                _parseDouble(
+                                    speakingFb['lexical_resource_score']),
+                              ),
+                              _criteriaChip(
+                                context,
+                                'Grammar',
+                                _parseDouble(
+                                    speakingFb['grammatical_range_score']),
+                              ),
+                            ],
+                          ),
+                          if ((speakingFb['pronunciation_feedback']
+                                      ?.toString() ??
+                                  '')
+                              .trim()
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Pronunciation: ${speakingFb['pronunciation_feedback']}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.secondaryText(context),
                               ),
                             ),
                           ],
-                        ),
+                        ],
                         if (!isAi && q['correct_answer'] != null) ...[
                           const SizedBox(height: 4),
                           Text(
@@ -707,11 +969,30 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                             style: const TextStyle(color: Colors.green, fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                         ],
-                        if (q['ai_feedback_per_question'] != null) ...[
+                        if (isSpeaking &&
+                            speakingFb != null &&
+                            (speakingFb['improvement_tips']?.toString() ?? '')
+                                .trim()
+                                .isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            speakingFb['improvement_tips'].toString(),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.blue.shade700,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ] else if (!isSpeaking &&
+                            q['ai_feedback_per_question'] != null) ...[
                           const SizedBox(height: 6),
                           Text(
                             q['ai_feedback_per_question'].toString(),
-                            style: TextStyle(fontSize: 12, color: Colors.blue.shade700, fontStyle: FontStyle.italic),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.blue.shade700,
+                              fontStyle: FontStyle.italic,
+                            ),
                           ),
                         ],
                       ],
@@ -819,6 +1100,28 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _criteriaChip(BuildContext context, String label, double band) {
+    final text = band > 0
+        ? '$label ${band.toStringAsFixed(band % 1 == 0 ? 0 : 1)}'
+        : label;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceBg(context),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.borderColor(context)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.primaryText(context),
+        ),
+      ),
     );
   }
 

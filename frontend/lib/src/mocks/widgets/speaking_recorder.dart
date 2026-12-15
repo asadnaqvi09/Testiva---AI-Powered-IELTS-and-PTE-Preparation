@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -8,7 +9,7 @@ import 'package:record/record.dart';
 import '../../../widgets/app_theme.dart';
 import '../models/runtime_question.dart';
 
-/// Prep countdown → record (with max duration) → optional re-record.
+/// Prep countdown → record → play back → optional re-record.
 class SpeakingRecorderWidget extends StatefulWidget {
   final RuntimeQuestion question;
   final SpeakingAnswerState? initial;
@@ -31,6 +32,8 @@ enum _Phase { idle, prep, recording, done, uploading }
 
 class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
   final AudioRecorder _recorder = AudioRecorder();
+  final AudioPlayer _player = AudioPlayer();
+  StreamSubscription? _playerCompleteSub;
   _Phase _phase = _Phase.idle;
   int _prepLeft = 0;
   int _recordLeft = 0;
@@ -38,6 +41,7 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
   String? _localPath;
   String? _uploadedUrl;
   String? _error;
+  bool _isPlaying = false;
 
   @override
   void initState() {
@@ -49,6 +53,9 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
     } else if (_localPath != null && _localPath!.isNotEmpty) {
       _phase = _Phase.done;
     }
+    _playerCompleteSub = _player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _isPlaying = false);
+    });
   }
 
   @override
@@ -57,9 +64,11 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
     if (oldWidget.question.id != widget.question.id) {
       _timer?.cancel();
       unawaited(_safeStopRecorder());
+      unawaited(_stopPlayback());
       _localPath = widget.initial?.localPath;
       _uploadedUrl = widget.initial?.audioResponseUrl;
       _error = null;
+      _isPlaying = false;
       if (_uploadedUrl != null && _uploadedUrl!.isNotEmpty) {
         _phase = _Phase.done;
       } else if (_localPath != null && _localPath!.isNotEmpty) {
@@ -73,9 +82,45 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
   @override
   void dispose() {
     _timer?.cancel();
+    _playerCompleteSub?.cancel();
     unawaited(_safeStopRecorder());
+    unawaited(_player.dispose());
     _recorder.dispose();
     super.dispose();
+  }
+
+  Future<void> _stopPlayback() async {
+    try {
+      await _player.stop();
+    } catch (_) {}
+    if (mounted) setState(() => _isPlaying = false);
+  }
+
+  Future<void> _togglePlayback() async {
+    if (_isPlaying) {
+      await _stopPlayback();
+      return;
+    }
+    try {
+      final local = _localPath;
+      final remote = _uploadedUrl;
+      if (local != null && local.isNotEmpty && File(local).existsSync()) {
+        await _player.play(DeviceFileSource(local));
+      } else if (remote != null && remote.trim().isNotEmpty) {
+        await _player.play(UrlSource(remote.trim()));
+      } else {
+        if (!mounted) return;
+        setState(() => _error = 'No recording available to play.');
+        return;
+      }
+      if (mounted) setState(() => _isPlaying = true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isPlaying = false;
+        _error = 'Could not play recording.';
+      });
+    }
   }
 
   Future<void> _safeStopRecorder() async {
@@ -222,6 +267,7 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
   Future<void> _reRecord() async {
     _timer?.cancel();
     await _safeStopRecorder();
+    await _stopPlayback();
     setState(() {
       _localPath = null;
       _uploadedUrl = null;
@@ -402,10 +448,31 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
       case _Phase.uploading:
         return const SizedBox.shrink();
       case _Phase.done:
-        return OutlinedButton.icon(
-          onPressed: _reRecord,
-          icon: const Icon(Icons.refresh, size: 18),
-          label: const Text('Re-record'),
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            ElevatedButton.icon(
+              onPressed: _togglePlayback,
+              icon: Icon(
+                _isPlaying ? Icons.pause : Icons.play_arrow,
+                color: Colors.white,
+              ),
+              label: Text(
+                _isPlaying ? 'Pause' : 'Play my response',
+                style: const TextStyle(color: Colors.white),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0066F5),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _reRecord,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Re-record'),
+            ),
+          ],
         );
     }
   }

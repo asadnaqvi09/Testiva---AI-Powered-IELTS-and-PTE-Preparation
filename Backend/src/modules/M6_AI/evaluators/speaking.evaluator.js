@@ -120,12 +120,14 @@ export const evaluateSpeakingTask = async (
       feedbackJson = await evaluateFromTranscript(data);
     }
 
-    return await persistSpeakingFeedback(
+    await persistSpeakingFeedback(
       userId,
       attemptId,
       feedbackJson,
       isMultipartOptions,
     );
+    // Return raw Gemini JSON so callers can persist structured per-question feedback.
+    return feedbackJson;
   } catch (error) {
     console.error("Speaking Evaluation Error:", error);
     throw new Error("AI Speaking evaluation failed");

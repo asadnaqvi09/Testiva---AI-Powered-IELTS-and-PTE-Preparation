@@ -230,12 +230,30 @@ syncQueue.process(async (job) => {
           const fb = await speakingEvaluation.evaluateSpeakingTask(userId, attemptId, sData, { skipScoreUpdate: true });
           const band = Number(fb.overall_band_score) || 0;
           if (band > 0) speakingScores.push(band);
-          const critique = formatFeedbackText(fb.improvement_suggestions || fb.detailed_analysis);
+          const critique = formatFeedbackText(
+            fb.improvement_tips || fb.improvement_suggestions || fb.detailed_analysis,
+          );
           cumulativeFeedback.push(`[Speaking Feedback]: ${critique}`);
+          const speakingPayload = JSON.stringify({
+            type: "speaking",
+            overall_band_score: band,
+            fluency_coherence_score: Number(fb.fluency_coherence_score) || 0,
+            lexical_resource_score: Number(fb.lexical_resource_score) || 0,
+            grammatical_range_score: Number(fb.grammatical_range_score) || 0,
+            pronunciation_feedback:
+              typeof fb.pronunciation_feedback === "string"
+                ? fb.pronunciation_feedback
+                : fb.pronunciation_feedback
+                  ? String(fb.pronunciation_feedback)
+                  : "",
+            improvement_tips: critique || `Speaking band ${band}`,
+            transcribed_text:
+              fb.transcribed_text || sData.transcribedText || "",
+          });
           await Progress.updateResponseAiFeedback(
             attemptId,
             resp.question_id,
-            critique || `Speaking band ${band}`,
+            speakingPayload,
           ).catch((e) => console.warn("[AI] per-question speaking feedback:", e.message));
         } catch (err) {
           console.error(`[AI RECOVERY ERROR]: Attempt ID ${attemptId} Speaking Evaluation failure: `, err);
