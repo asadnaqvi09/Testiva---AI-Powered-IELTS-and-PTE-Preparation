@@ -13,6 +13,7 @@ import {
 } from "../processors (Input Cleaning)/speaking.processor.js";
 import * as aiModel from "../models/ai.model.js";
 import * as progressModel from "../../M4_Progress/models/progress.model.js";
+import { sanitizeSpeakingFeedback } from "../utils/speakingScoreSanitize.js";
 
 const persistSpeakingFeedback = async (userId, attemptId, feedbackJson, options = {}) => {
   await aiModel.saveFeedback({
@@ -120,13 +121,22 @@ export const evaluateSpeakingTask = async (
       feedbackJson = await evaluateFromTranscript(data);
     }
 
+    // Prefer model transcript; fall back to STT / input text for sanitizer.
+    if (!feedbackJson.transcribed_text) {
+      feedbackJson.transcribed_text = data.transcribedText || "";
+    }
+    feedbackJson = sanitizeSpeakingFeedback(
+      feedbackJson,
+      data.transcribedText || "",
+    );
+
     await persistSpeakingFeedback(
       userId,
       attemptId,
       feedbackJson,
       isMultipartOptions,
     );
-    // Return raw Gemini JSON so callers can persist structured per-question feedback.
+    // Return sanitized JSON so callers persist accurate per-question bands.
     return feedbackJson;
   } catch (error) {
     console.error("Speaking Evaluation Error:", error);

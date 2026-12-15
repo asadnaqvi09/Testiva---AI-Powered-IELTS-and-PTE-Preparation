@@ -37,7 +37,8 @@ class DynamicTestScreen extends StatefulWidget {
   State<DynamicTestScreen> createState() => _DynamicTestScreenState();
 }
 
-class _DynamicTestScreenState extends State<DynamicTestScreen> {
+class _DynamicTestScreenState extends State<DynamicTestScreen>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
   late int _remainingSeconds;
   Timer? _countdownTimer;
@@ -62,9 +63,16 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
   String _draftKey = '';
   String _attemptLocalId = const Uuid().v4();
 
+  /// Leave / minimize / switch-app security.
+  int _focusViolations = 0;
+  bool _showingFocusDialog = false;
+  bool _leftWhileActive = false;
+  static const int _maxFocusViolationsBeforeForceSubmit = 3;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _remainingSeconds = widget.totalDurationMinutes * 60;
     _startedAt = DateTime.now();
     final userId = UserNotifier.notifier.value['id']?.toString() ?? 'local';
@@ -73,6 +81,117 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
     _audioCompleteSub = _audioPlayer.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _isAudioPlaying = false);
     });
+  }
+
+  bool get _testInProgress =>
+      !_isSubmitting &&
+      !_isLoading &&
+      !_unavailableOffline &&
+      _questions.isNotEmpty;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_testInProgress) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      if (!_leftWhileActive) {
+        _leftWhileActive = true;
+        unawaited(_persistDraft());
+        unawaited(_stopListeningAudio());
+      }
+      return;
+    }
+    if (state == AppLifecycleState.resumed && _leftWhileActive) {
+      _leftWhileActive = false;
+      _focusViolations += 1;
+      if (mounted) setState(() {});
+      unawaited(_handleFocusReturn());
+    }
+  }
+
+  Future<void> _handleFocusReturn() async {
+    if (!_testInProgress || _showingFocusDialog) return;
+    _showingFocusDialog = true;
+    try {
+      if (_focusViolations >= _maxFocusViolationsBeforeForceSubmit) {
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Text(
+              'Test locked',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            content: Text(
+              'You left the test $_focusViolations times. '
+              'Your answers will be submitted now.',
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0066F5),
+                ),
+                child: const Text(
+                  'Submit now',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        );
+        if (mounted) await _submitTest();
+        return;
+      }
+
+      if (!mounted) return;
+      final action = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            'Stay on the test',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            _focusViolations == 1
+                ? 'Leaving the app mid-test is not allowed. '
+                    'Return to continue. After ${_maxFocusViolationsBeforeForceSubmit} leaves, '
+                    'your test will be submitted automatically.'
+                : 'Warning ${_focusViolations}/$_maxFocusViolationsBeforeForceSubmit: '
+                    'you left the test again. Return to continue, or submit now. '
+                    'One more leave will auto-submit.',
+          ),
+          actions: [
+            if (_focusViolations >= 2)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'submit'),
+                child: const Text('Submit now'),
+              ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, 'stay'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0066F5),
+              ),
+              child: const Text(
+                'Return to test',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (action == 'submit' && mounted) {
+        await _submitTest();
+      }
+    } finally {
+      _showingFocusDialog = false;
+    }
   }
 
   Future<void> _fetchTestDetails() async {
@@ -523,6 +642,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _draftSaveTimer?.cancel();
     unawaited(_audioCompleteSub?.cancel());
@@ -989,6 +1109,29 @@ class _DynamicTestScreenState extends State<DynamicTestScreen> {
         children: [
           Column(
               children: [
+                if (_focusViolations > 0)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    color: const Color(0xFFFEE2E2),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.warning_amber_rounded,
+                            size: 16, color: Color(0xFFDC2626)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Focus warning $_focusViolations/$_maxFocusViolationsBeforeForceSubmit — stay in the app until you submit',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF991B1B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (_isOfflineMode || _loadedFromCache)
                   Container(
                     width: double.infinity,

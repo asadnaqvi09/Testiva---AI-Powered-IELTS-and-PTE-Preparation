@@ -729,131 +729,127 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                   final isThisPlaying =
                       _reviewPlaying && _playingReviewUrl == audioUrl?.trim();
 
+                  // Visual status: objective Correct/Incorrect; speaking quality bands.
+                  final Color statusColor;
+                  final String statusText;
+                  final IconData statusIcon;
+                  if (!isAi && hasGrade) {
+                    statusColor = isCorrect
+                        ? const Color(0xFF16A34A)
+                        : const Color(0xFFDC2626);
+                    statusText = isCorrect ? 'Correct' : 'Incorrect';
+                    statusIcon =
+                        isCorrect ? Icons.check_circle : Icons.cancel;
+                  } else if (isSpeaking && speakingBand > 0) {
+                    statusColor = qualityColor ?? const Color(0xFFDC2626);
+                    statusText = qualityLabel ?? 'Needs work';
+                    statusIcon = speakingBand >= 5.0
+                        ? Icons.check_circle
+                        : Icons.cancel;
+                  } else if (isSpeaking &&
+                      q['ai_feedback_per_question'] != null) {
+                    // Legacy tip-only rows — treat undeveloped tips as weak.
+                    final tip = q['ai_feedback_per_question'].toString().toLowerCase();
+                    final weakHint = tip.contains('hello') ||
+                        tip.contains('short') ||
+                        tip.contains('full sentence') ||
+                        tip.contains('directly') ||
+                        tip.contains('more detail');
+                    statusColor = weakHint
+                        ? const Color(0xFFDC2626)
+                        : const Color(0xFFF59E0B);
+                    statusText = weakHint ? 'Needs work' : 'Reviewed';
+                    statusIcon =
+                        weakHint ? Icons.cancel : Icons.info_outline;
+                  } else if (isAi) {
+                    statusColor = const Color(0xFFF59E0B);
+                    statusText = 'AI reviewed';
+                    statusIcon = Icons.psychology;
+                  } else {
+                    statusColor = Colors.blueGrey;
+                    statusText = 'Not graded';
+                    statusIcon = Icons.remove_circle_outline;
+                  }
+
                   return Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.cardBg(context),
+                      color: statusColor.withValues(alpha: 0.04),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.borderColor(context)),
+                      border: Border.all(
+                        color: statusColor.withValues(alpha: 0.55),
+                        width: 1.5,
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            CircleAvatar(
-                              radius: 12,
-                              backgroundColor: isSpeaking && qualityColor != null && speakingBand > 0
-                                  ? qualityColor.withValues(alpha: 0.15)
-                                  : isAi
-                                      ? const Color(0xFFFFF7ED)
-                                      : !hasGrade
-                                          ? const Color(0xFFF1F5F9)
-                                          : isCorrect
-                                              ? const Color(0xFFE6F4EA)
-                                              : const Color(0xFFFCE8E6),
-                              child: Icon(
-                                isSpeaking && speakingBand > 0
-                                    ? (speakingBand >= 5.0
-                                        ? Icons.check
-                                        : Icons.close)
-                                    : isAi
-                                        ? Icons.psychology
-                                        : !hasGrade
-                                            ? Icons.remove
-                                            : isCorrect
-                                                ? Icons.check
-                                                : Icons.close,
-                                size: 14,
-                                color: isSpeaking && qualityColor != null && speakingBand > 0
-                                    ? qualityColor
-                                    : isAi
-                                        ? Colors.orange
-                                        : !hasGrade
-                                            ? Colors.blueGrey
-                                            : isCorrect
-                                                ? Colors.green
-                                                : Colors.red,
+                            Icon(statusIcon, size: 18, color: statusColor),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                statusText,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: statusColor,
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        'Q${q['q_no'] ?? index + 1}',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                          color: AppTheme.primaryText(context),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.surfaceBg(context),
-                                          borderRadius: BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          typeLabel,
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            color: AppTheme.secondaryText(context),
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                      if (qualityLabel != null) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: qualityColor!
-                                                .withValues(alpha: 0.12),
-                                            borderRadius:
-                                                BorderRadius.circular(4),
-                                          ),
-                                          child: Text(
-                                            qualityLabel,
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w700,
-                                              color: qualityColor,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                      if (speakingBand > 0) ...[
-                                        const Spacer(),
-                                        Text(
-                                          'Band ${speakingBand.toStringAsFixed(speakingBand % 1 == 0 ? 0 : 1)}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppTheme.primaryText(context),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    q['question'] as String? ?? '',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: AppTheme.primaryText(context),
-                                    ),
-                                  ),
-                                ],
+                            const SizedBox(width: 8),
+                            Text(
+                              'Q${q['q_no'] ?? index + 1}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: AppTheme.primaryText(context),
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppTheme.surfaceBg(context),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                typeLabel,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: AppTheme.secondaryText(context),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            if (speakingBand > 0) ...[
+                              const Spacer(),
+                              Text(
+                                'Band ${speakingBand.toStringAsFixed(speakingBand % 1 == 0 ? 0 : 1)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ],
                           ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          q['question'] as String? ?? '',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.primaryText(context),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         const Divider(height: 1),
@@ -892,17 +888,30 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                               ],
                               Expanded(
                                 child: Text(
-                                  'Your response: ${userAns.trim().isNotEmpty ? userAns : "Not answered"}',
+                                  section == 'writing'
+                                      ? 'Your essay'
+                                      : 'Your answer: ${userAns.trim().isNotEmpty ? userAns : "Not answered"}',
                                   style: TextStyle(
-                                    color: userAns.trim().isNotEmpty
-                                        ? Colors.grey.shade700
-                                        : Colors.red.shade400,
+                                    color: !isAi && hasGrade
+                                        ? (isCorrect
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFFDC2626))
+                                        : userAns.trim().isNotEmpty
+                                            ? Colors.grey.shade700
+                                            : Colors.red.shade400,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
                             ],
+                          ),
+                        // Writing long answers: collapsible body (Task 3 also expands this).
+                        if (section == 'writing' &&
+                            userAns.trim().isNotEmpty)
+                          _ExpandableAnswerText(
+                            text: userAns,
+                            accentColor: statusColor,
                           ),
                         if (isSpeaking &&
                             speakingFb != null &&
@@ -985,13 +994,40 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                           ),
                         ] else if (!isSpeaking &&
                             q['ai_feedback_per_question'] != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            q['ai_feedback_per_question'].toString(),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.blue.shade700,
-                              fontStyle: FontStyle.italic,
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFFBFDBFE),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  section == 'writing'
+                                      ? 'AI feedback & improvements'
+                                      : 'AI feedback',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.blue.shade800,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  q['ai_feedback_per_question'].toString(),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: Colors.blue.shade700,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -1155,6 +1191,68 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
             backgroundColor: const Color(0xFFF1F5F9),
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Collapsible body for long writing responses on the results screen.
+class _ExpandableAnswerText extends StatefulWidget {
+  final String text;
+  final Color accentColor;
+
+  const _ExpandableAnswerText({
+    required this.text,
+    required this.accentColor,
+  });
+
+  @override
+  State<_ExpandableAnswerText> createState() => _ExpandableAnswerTextState();
+}
+
+class _ExpandableAnswerTextState extends State<_ExpandableAnswerText> {
+  bool _expanded = false;
+  static const int _collapseThreshold = 220;
+
+  @override
+  Widget build(BuildContext context) {
+    final long = widget.text.length > _collapseThreshold;
+    final shown = !_expanded && long
+        ? '${widget.text.substring(0, _collapseThreshold).trimRight()}…'
+        : widget.text;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceBg(context),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppTheme.borderColor(context)),
+            ),
+            child: Text(
+              shown,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppTheme.primaryText(context),
+              ),
+            ),
+          ),
+          if (long)
+            TextButton(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              style: TextButton.styleFrom(
+                foregroundColor: widget.accentColor,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
+              child: Text(_expanded ? 'Show less' : 'Show full answer'),
+            ),
         ],
       ),
     );
