@@ -4,6 +4,7 @@ import '../../../../../core/services/api_service.dart';
 import '../../../../../core/services/user_notifier.dart';
 import '../../../../../data/models/comment_model.dart';
 import '../../../../../widgets/app_theme.dart';
+import 'likes_sheet.dart';
 
 class CommentsBottomSheet extends StatefulWidget {
   final String postId;
@@ -525,24 +526,33 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                           const SizedBox(width: 14),
                           GestureDetector(
                             onTap: () => _toggleCommentLike(comment.id),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  comment.likedByMe ? Icons.favorite : Icons.favorite_border,
-                                  size: 14,
-                                  color: comment.likedByMe
-                                      ? Colors.red
-                                      : AppTheme.secondaryText(context),
+                            behavior: HitTestBehavior.opaque,
+                            child: Icon(
+                              comment.likedByMe ? Icons.favorite : Icons.favorite_border,
+                              size: 14,
+                              color: comment.likedByMe
+                                  ? Colors.red
+                                  : AppTheme.secondaryText(context),
+                            ),
+                          ),
+                          // The count opens the list of people who liked this comment.
+                          GestureDetector(
+                            onTap: comment.likeCount > 0
+                                ? () => showLikesSheet(
+                                      context,
+                                      endpoint: '/community/comments/${comment.id}/likes',
+                                    )
+                                : null,
+                            behavior: HitTestBehavior.opaque,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 4, right: 2, top: 4, bottom: 4),
+                              child: Text(
+                                '${comment.likeCount}',
+                                style: TextStyle(
+                                  color: AppTheme.secondaryText(context),
+                                  fontSize: 11,
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${comment.likeCount}',
-                                  style: TextStyle(
-                                    color: AppTheme.secondaryText(context),
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                           const SizedBox(width: 14),

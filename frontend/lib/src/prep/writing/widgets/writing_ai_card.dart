@@ -5,7 +5,9 @@ import 'package:frontend/core/services/user_notifier.dart';
 
 /// Live tip from GET /ai/recommendation (falls back to short local tip).
 class WritingAICard extends StatefulWidget {
-  const WritingAICard({super.key});
+  /// 'IELTS' or 'PTE'. Null falls back to the saved preference.
+  final String? exam;
+  const WritingAICard({super.key, this.exam});
 
   @override
   State<WritingAICard> createState() => _WritingAICardState();
@@ -21,11 +23,13 @@ class _WritingAICardState extends State<WritingAICard> {
     _loadTip();
   }
 
+  String get _exam => (widget.exam ?? UserNotifier.notifier.value['preference'] ?? 'IELTS')
+      .toString()
+      .toUpperCase();
+
   Future<void> _loadTip() async {
     try {
-      final exam = (UserNotifier.notifier.value['preference'] ?? 'IELTS')
-          .toString()
-          .toUpperCase();
+      final exam = _exam;
       final res = await ApiService.get('/ai/recommendation?exam_type=$exam');
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body);
@@ -44,8 +48,9 @@ class _WritingAICardState extends State<WritingAICard> {
     } catch (_) {}
     if (mounted) {
       setState(() {
-        _tip =
-            'Plan Task 2 with intro → 2 body paragraphs → short conclusion before you write.';
+        _tip = _exam == 'PTE'
+            ? 'For Summarize Written Text, write one sentence with connectors and stay inside the word limit.'
+            : 'Plan Task 2 with intro → 2 body paragraphs → short conclusion before you write.';
         _loading = false;
       });
     }

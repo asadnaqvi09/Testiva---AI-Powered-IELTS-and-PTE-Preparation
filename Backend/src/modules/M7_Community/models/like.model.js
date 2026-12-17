@@ -53,3 +53,36 @@ export const getCommentLikeCount = async (commentId) => {
   );
   return result.rows[0].count;
 };
+
+// People who liked a post / comment (paged, A-Z). total is the full count for the sheet title.
+export const getPostLikers = async ({ postId, limit, offset }) => {
+  const result = await pool.query(
+    `SELECT u.id, u.full_name, u.avatar_url, COUNT(*) OVER()::INT AS total
+     FROM post_likes pl
+     JOIN users u ON u.id = pl.user_id
+     WHERE pl.post_id = $1
+     ORDER BY u.full_name ASC, u.id ASC
+     LIMIT $2 OFFSET $3`,
+    [postId, limit, offset]
+  );
+  return {
+    users: result.rows.map(({ total, ...user }) => user),
+    total: result.rows[0]?.total || 0,
+  };
+};
+
+export const getCommentLikers = async ({ commentId, limit, offset }) => {
+  const result = await pool.query(
+    `SELECT u.id, u.full_name, u.avatar_url, COUNT(*) OVER()::INT AS total
+     FROM comment_likes cl
+     JOIN users u ON u.id = cl.user_id
+     WHERE cl.comment_id = $1
+     ORDER BY u.full_name ASC, u.id ASC
+     LIMIT $2 OFFSET $3`,
+    [commentId, limit, offset]
+  );
+  return {
+    users: result.rows.map(({ total, ...user }) => user),
+    total: result.rows[0]?.total || 0,
+  };
+};

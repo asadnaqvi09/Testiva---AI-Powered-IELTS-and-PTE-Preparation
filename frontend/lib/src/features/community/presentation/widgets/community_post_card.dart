@@ -8,17 +8,22 @@ import '../../../../../core/services/user_notifier.dart';
 import '../../../../../data/models/community_post_model.dart';
 import '../../../../../widgets/app_theme.dart';
 import 'comments_bottom_sheet.dart';
+import 'likes_sheet.dart';
+import 'moderation_dialogs.dart';
 
 class CommunityPostCard extends StatefulWidget {
   final CommunityPostModel post;
   final VoidCallback? onDeleted;
   final ValueChanged<CommunityPostModel>? onUpdated;
+  /// Asks the feed to reload (used after pin / unpin so the order is correct).
+  final VoidCallback? onRefreshRequested;
 
   const CommunityPostCard({
     super.key,
     required this.post,
     this.onDeleted,
     this.onUpdated,
+    this.onRefreshRequested,
   });
 
   @override
@@ -69,6 +74,8 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
     if (myId == null || myId.isEmpty) return false;
     return myId == widget.post.userId;
   }
+
+  bool get _isAdmin => UserNotifier.notifier.value['role']?.toString() == 'admin';
 
   String _getInitials(String name) {
     if (name.isEmpty) return 'U';
@@ -425,6 +432,242 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
     contentController.dispose();
   }
 
+  void _snack(String message, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: error ? Colors.red : null),
+    );
+  }
+
+  // Admin: remove any user's post. The owner gets an in-app notification + email (backend).
+  Future<void> _adminDelete() async {
+    if (_busy) return;
+    final reason = await showModerationReasonDialog(
+      context,
+      title: 'Delete this post?',
+      message: '${widget.post.authorName} will be notified. You can add a reason.',
+      actionLabel: 'Delete',
+    );
+    if (reason == null) return;
+    setState(() => _busy = true);
+    try {
+      final response = await ApiService.delete(
+        '/community/admin/posts/${widget.post.id}',
+        body: {'reason': reason},
+      );
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && body['success'] == true) {
+        _snack('Post deleted. The author was notified.');
+        widget.onDeleted?.call();
+      } else {
+        _snack(body['message']?.toString() ?? 'Failed to delete post', error: true);
+      }
+    } catch (_) {
+      _snack('Connection error', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // Admin: hide a post from the feed until it is restored from the flagged queue.
+  Future<void> _adminFlag() async {
+    if (_busy) return;
+    final reason = await showModerationReasonDialog(
+      context,
+      title: 'Flag this post?',
+      message: 'The post is hidden from the feed and ${widget.post.authorName} is notified.',
+      actionLabel: 'Flag',
+    );
+    if (reason == null) return;
+    setState(() => _busy = true);
+    try {
+      final response = await ApiService.post(
+        '/community/admin/posts/${widget.post.id}/flag',
+        {'reason': reason},
+      );
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && body['success'] == true) {
+        _snack('Post flagged. Restore it from the flagged queue if needed.');
+        widget.onDeleted?.call();
+      } else {
+        _snack(body['message']?.toString() ?? 'Failed to flag post', error: true);
+      }
+    } catch (_) {
+      _snack('Connection error', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _togglePin() async {
+    if (_busy) return;
+    final pin = !widget.post.isPinned;
+    setState(() => _busy = true);
+    try {
+      final response = await ApiService.post(
+        '/community/admin/posts/${widget.post.id}/${pin ? 'pin' : 'unpin'}',
+        {},
+      );
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && body['success'] == true) {
+        widget.onUpdated?.call(widget.post.copyWith(isPinned: pin));
+        _snack(pin ? 'Post pinned' : 'Post unpinned');
+        widget.onRefreshRequested?.call();
+      } else {
+        _snack(body['message']?.toString() ?? 'Could not update pin', error: true);
+      }
+    } catch (_) {
+      _snack('Connection error', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // Hide: the post disappears from this user's feed only. Undo brings it back.
+  Future<void> _hidePost() async {
+    if (_busy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final refresh = widget.onRefreshRequested;
+    final postId = widget.post.id;
+    setState(() => _busy = true);
+    try {
+      final response = await ApiService.post('/community/hide-post/$postId', {});
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && body['success'] == true) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: const Text('Post hidden'),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () async {
+                try {
+                  await ApiService.delete('/community/hide-post/$postId');
+                } catch (_) {}
+                refresh?.call();
+              },
+            ),
+          ),
+        );
+        widget.onDeleted?.call();
+        return;
+      }
+      _snack(body['message']?.toString() ?? 'Could not hide post', error: true);
+    } catch (_) {
+      _snack('Connection error', error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _reportPost() async {
+    if (_busy) return;
+    final reason = await showModerationReasonDialog(
+      context,
+      title: 'Report this post?',
+      message: 'Tell us what is wrong. Admins will review it.',
+      actionLabel: 'Report',
+      hint: 'What is the problem? (optional)',
+    );
+    if (reason == null) return;
+    setState(() => _busy = true);
+    var removed = false;
+    try {
+      final response = await ApiService.post(
+        '/community/report-post/${widget.post.id}',
+        {'reason': reason},
+      );
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 201 && body['success'] == true) {
+        _snack(body['message']?.toString() ?? 'Thanks for reporting');
+        final data = body['data'];
+        removed = data is Map && data['flagged'] == true;
+      } else {
+        _snack(body['message']?.toString() ?? 'Could not report post', error: true);
+      }
+    } catch (_) {
+      _snack('Connection error', error: true);
+    }
+    if (removed) {
+      widget.onDeleted?.call();
+      return;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _blockAuthor() async {
+    if (_busy) return;
+    final name = widget.post.authorName;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.dialogBg(context),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Block $name?',
+          style: TextStyle(color: AppTheme.primaryText(context), fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          'You will no longer see $name\'s posts and comments, and they will not see yours. '
+          'You can unblock them anytime from the blocked users list.',
+          style: TextStyle(color: AppTheme.secondaryText(context)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel', style: TextStyle(color: AppTheme.secondaryText(context))),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _busy = true);
+    try {
+      final response = await ApiService.post('/community/block/${widget.post.userId}', {});
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && body['success'] == true) {
+        _snack('$name is blocked');
+        widget.onDeleted?.call();
+        widget.onRefreshRequested?.call();
+        return;
+      }
+      _snack(body['message']?.toString() ?? 'Could not block user', error: true);
+    } catch (_) {
+      _snack('Connection error', error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  // Owner: stop (or resume) like / comment notifications for this post.
+  Future<void> _toggleMute() async {
+    if (_busy) return;
+    final mute = !widget.post.isMuted;
+    setState(() => _busy = true);
+    try {
+      final response = mute
+          ? await ApiService.post('/community/mute-post/${widget.post.id}', {})
+          : await ApiService.delete('/community/mute-post/${widget.post.id}');
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && body['success'] == true) {
+        widget.onUpdated?.call(widget.post.copyWith(isMuted: mute));
+        _snack(mute ? 'Notifications muted for this post' : 'Notifications turned on for this post');
+      } else {
+        _snack(body['message']?.toString() ?? 'Could not update notifications', error: true);
+      }
+    } catch (_) {
+      _snack('Connection error', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _onMenuSelected(String value) {
     switch (value) {
       case 'share':
@@ -435,6 +678,28 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
         break;
       case 'delete':
         _confirmDelete();
+        break;
+      case 'hide':
+        _hidePost();
+        break;
+      case 'report':
+        _reportPost();
+        break;
+      case 'block':
+        _blockAuthor();
+        break;
+      case 'mute':
+        _toggleMute();
+        break;
+      case 'pin':
+      case 'unpin':
+        _togglePin();
+        break;
+      case 'flag':
+        _adminFlag();
+        break;
+      case 'admin_delete':
+        _adminDelete();
         break;
     }
   }
@@ -557,11 +822,27 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
                             ),
                           ),
                         ),
+                        if (widget.post.isPinned)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.push_pin, size: 13, color: Color(0xFFEA580C)),
+                              const SizedBox(width: 3),
+                              Text(
+                                'Pinned',
+                                style: TextStyle(
+                                  color: const Color(0xFFEA580C),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      widget.post.timeAgo,
+                      widget.post.isEdited ? '${widget.post.timeAgo} · Edited' : widget.post.timeAgo,
                       style: TextStyle(color: AppTheme.secondaryText(context), fontSize: 11),
                     ),
                   ],
@@ -573,12 +854,40 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
                 onSelected: _onMenuSelected,
                 itemBuilder: (context) => [
                   const PopupMenuItem(value: 'share', child: Text('Share')),
+                  if (!_isOwner) const PopupMenuItem(value: 'hide', child: Text('Hide post')),
+                  if (!_isOwner && !_isAdmin) ...[
+                    const PopupMenuItem(value: 'report', child: Text('Report post')),
+                    PopupMenuItem(
+                      value: 'block',
+                      child: Text(
+                        'Block ${widget.post.authorName}',
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  ],
                   if (_isOwner) ...[
+                    PopupMenuItem(
+                      value: 'mute',
+                      child: Text(widget.post.isMuted ? 'Unmute notifications' : 'Mute notifications'),
+                    ),
                     const PopupMenuItem(value: 'edit', child: Text('Edit')),
                     const PopupMenuItem(
                       value: 'delete',
                       child: Text('Delete', style: TextStyle(color: Colors.red)),
                     ),
+                  ],
+                  if (_isAdmin) ...[
+                    PopupMenuItem(
+                      value: widget.post.isPinned ? 'unpin' : 'pin',
+                      child: Text(widget.post.isPinned ? 'Unpin post' : 'Pin post'),
+                    ),
+                    if (!_isOwner) ...[
+                      const PopupMenuItem(value: 'flag', child: Text('Flag post')),
+                      const PopupMenuItem(
+                        value: 'admin_delete',
+                        child: Text('Delete (admin)', style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
                   ],
                 ],
               ),
@@ -643,11 +952,34 @@ class _CommunityPostCardState extends State<CommunityPostCard> {
           ),
           Row(
             children: [
-              _action(
-                isLiked ? Icons.favorite : Icons.favorite_border,
-                '$likeCount',
-                isLiked ? Colors.red : AppTheme.secondaryText(context),
-                _toggleLike,
+              // Heart toggles the like; the count opens the list of people who liked.
+              GestureDetector(
+                onTap: _toggleLike,
+                behavior: HitTestBehavior.opaque,
+                child: Icon(
+                  isLiked ? Icons.favorite : Icons.favorite_border,
+                  size: 18,
+                  color: isLiked ? Colors.red : AppTheme.secondaryText(context),
+                ),
+              ),
+              GestureDetector(
+                onTap: likeCount > 0
+                    ? () => showLikesSheet(
+                          context,
+                          endpoint: '/community/post/${widget.post.id}/likes',
+                        )
+                    : null,
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6, right: 4, top: 4, bottom: 4),
+                  child: Text(
+                    '$likeCount',
+                    style: TextStyle(
+                      color: isLiked ? Colors.red : AppTheme.secondaryText(context),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
               ),
               const SizedBox(width: 18),
               _action(

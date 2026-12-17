@@ -1,20 +1,32 @@
-import { createNotification, getUnreadNotificationCount, createBulkNotifications } from "../models/notification.model.js";
+import { createNotification, getUnreadNotificationCount, createBulkNotifications, findNotificationByTarget, refreshNotification } from "../models/notification.model.js";
 import { emitToUser } from "../socketIO/event.engine.js";
 import pool from "../../../config/db.js";
 import { sendPushNotification } from "../../../config/firebase.js";
 import { isInQuietHours } from "../../../utils/quietHours.js";
 import { normalizeNotifPrefs } from "../../M1_Identity/user.model.js";
 
-export const sendNotification = async ({io,recipientId,senderId = null,type,title,message,postId = null,commentId = null}) => {
-  const notification = await createNotification({
-    user_id: recipientId,
-    actor_id: senderId,
-    type,
-    title,
-    message,
-    post_id: postId,
-    comment_id: commentId
-  });
+// replaceExisting: keep ONE notification per (recipient, type, post), e.g. grouped likes.
+// An unchanged message is ignored; a changed one refreshes the same row and marks it unread.
+export const sendNotification = async ({io,recipientId,senderId = null,type,title,message,postId = null,commentId = null,replaceExisting = false}) => {
+  let notification = null;
+  if (replaceExisting && postId) {
+    const existing = await findNotificationByTarget({ user_id: recipientId, type, post_id: postId });
+    if (existing) {
+      if (existing.message === message) return existing;
+      notification = await refreshNotification(existing.id, { actor_id: senderId, title, message });
+    }
+  }
+  if (!notification) {
+    notification = await createNotification({
+      user_id: recipientId,
+      actor_id: senderId,
+      type,
+      title,
+      message,
+      post_id: postId,
+      comment_id: commentId
+    });
+  }
   const unreadCount = await getUnreadNotificationCount(recipientId);
   if (io) {
     emitToUser(io, recipientId, "notification:new", { notification, unreadCount });

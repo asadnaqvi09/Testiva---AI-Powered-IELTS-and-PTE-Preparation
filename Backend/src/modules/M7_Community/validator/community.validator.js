@@ -152,3 +152,21 @@ export const validateAdminDeletePost = (data) =>
     }),
     data,
   );
+
+export const validateUserIdParam = (params) =>
+  validate(
+    Joi.object({
+      userId: uuid.required().messages({
+        "string.guid": "Invalid user ID format",
+      }),
+    }),
+    params,
+  );
+
+export const validateReportPost = (data) =>
+  validate(
+    Joi.object({
+      reason,
+    }),
+    data,
+  );

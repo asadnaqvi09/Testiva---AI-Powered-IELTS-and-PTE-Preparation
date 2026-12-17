@@ -237,7 +237,13 @@ class ApiService {
             .timeout(timeout);
         break;
       case 'DELETE':
-        response = await http.delete(url, headers: headers).timeout(timeout);
+        response = await http
+            .delete(
+              url,
+              headers: headers,
+              body: body != null ? jsonEncode(body) : null,
+            )
+            .timeout(timeout);
         break;
       default:
         response = await http.get(url, headers: headers).timeout(timeout);
@@ -376,9 +382,12 @@ class ApiService {
     }
   }
 
-  static Future<http.Response> delete(String endpoint) async {
+  static Future<http.Response> delete(
+    String endpoint, {
+    Map<String, dynamic>? body,
+  }) async {
     try {
-      return await _request('DELETE', endpoint);
+      return await _request('DELETE', endpoint, body: body);
     } catch (e) {
       debugPrint('API Error [DELETE $endpoint]: $e');
       rethrow;

@@ -13,9 +13,12 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/local_db.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/services/socket_service.dart';
+import '../../../../core/services/user_notifier.dart';
 import '../../../../data/models/community_post_model.dart';
 import 'widgets/community_post_card.dart';
 import 'widgets/community_filter_chips.dart';
+import 'flagged_posts_screen.dart';
+import 'blocked_users_sheet.dart';
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -258,6 +261,26 @@ class _CommunityScreenState extends State<CommunityScreen> {
     });
   }
 
+  bool get _isAdmin => UserNotifier.notifier.value['role']?.toString() == 'admin';
+
+  int? _pinnedFirst(CommunityPostModel a, CommunityPostModel b) {
+    if (a.isPinned == b.isPinned) return null;
+    return a.isPinned ? -1 : 1;
+  }
+
+  Future<void> _openFlaggedQueue() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const FlaggedPostsScreen()),
+    );
+    if (mounted) _fetchPosts();
+  }
+
+  Future<void> _openBlockedUsers() async {
+    await showBlockedUsersSheet(context);
+    if (mounted) _fetchPosts();
+  }
+
   Future<void> _loadData() async {
     await Future.wait([
       _fetchPosts(),
@@ -313,7 +336,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
           final meta = body['meta'];
           final totalPages = meta is Map
-              ? (meta['total_pages'] as num?)?.toInt() ?? nextPage
+              ? ((meta['totalPages'] ?? meta['pages'] ?? meta['total_pages']) as num?)?.toInt() ?? nextPage
               : nextPage;
           final hasMore = meta is Map
               ? nextPage < totalPages
@@ -329,10 +352,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
             } else {
               _posts = parsed;
             }
+            // Pinned (announcement) posts always stay on top.
             if (_selectedFilter == 'Popular') {
-              _posts.sort((a, b) => b.likes.compareTo(a.likes));
+              _posts.sort((a, b) => _pinnedFirst(a, b) ?? b.likes.compareTo(a.likes));
             } else if (_selectedFilter == 'Recent') {
-              _posts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+              _posts.sort((a, b) => _pinnedFirst(a, b) ?? b.createdAt.compareTo(a.createdAt));
             }
             _page = nextPage;
             _hasMore = hasMore;
@@ -723,6 +747,28 @@ class _CommunityScreenState extends State<CommunityScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      if (_isAdmin) ...[
+                        GestureDetector(
+                          onTap: _openFlaggedQueue,
+                          child: const Icon(
+                            Icons.flag_outlined,
+                            color: Color(0xFFEA580C),
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      if (!_isAdmin) ...[
+                        GestureDetector(
+                          onTap: _openBlockedUsers,
+                          child: Icon(
+                            Icons.person_off_outlined,
+                            color: AppTheme.secondaryText(context),
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                       GestureDetector(
                         onTap: () => Navigator.pushNamed(context, '/notifications'),
                         child: Stack(
@@ -837,6 +883,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                               child: CommunityPostCard(
                                 key: ValueKey(post.id),
                                 post: post,
+                                onRefreshRequested: () => _fetchPosts(),
                                 onDeleted: () {
                                   setState(() {
                                     _posts = _posts

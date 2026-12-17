@@ -10,6 +10,9 @@ class CommunityPostModel {
   final int likes;
   final int comments;
   final bool likedByMe;
+  final bool isPinned;
+  final bool isEdited;
+  final bool isMuted;
   final DateTime createdAt;
 
   CommunityPostModel({
@@ -24,6 +27,9 @@ class CommunityPostModel {
     required this.likes,
     required this.comments,
     required this.likedByMe,
+    this.isPinned = false,
+    this.isEdited = false,
+    this.isMuted = false,
     required this.createdAt,
   });
 
@@ -48,6 +54,9 @@ class CommunityPostModel {
       likes: json['like_count'] as int? ?? 0,
       comments: json['comment_count'] as int? ?? 0,
       likedByMe: json['liked_by_me'] as bool? ?? false,
+      isPinned: json['pinned_at'] != null,
+      isEdited: json['edited_at'] != null,
+      isMuted: json['muted_by_me'] == true,
       createdAt: createdAt,
     );
   }
@@ -59,6 +68,9 @@ class CommunityPostModel {
     int? likes,
     int? comments,
     bool? likedByMe,
+    bool? isPinned,
+    bool? isEdited,
+    bool? isMuted,
   }) {
     return CommunityPostModel(
       id: id,
@@ -72,6 +84,9 @@ class CommunityPostModel {
       likes: likes ?? this.likes,
       comments: comments ?? this.comments,
       likedByMe: likedByMe ?? this.likedByMe,
+      isPinned: isPinned ?? this.isPinned,
+      isEdited: isEdited ?? this.isEdited,
+      isMuted: isMuted ?? this.isMuted,
       createdAt: createdAt,
     );
   }

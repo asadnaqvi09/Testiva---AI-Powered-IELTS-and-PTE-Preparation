@@ -1,17 +1,19 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:frontend/core/services/api_service.dart';
-import 'package:frontend/core/services/user_notifier.dart';
 import 'widgets/writing_header.dart';
 import 'widgets/writing_ai_card.dart';
-import 'widgets/collapsible_lesson_tile.dart';
+import '../reading/widgets/collapsible_lesson_tile.dart';
 import '../widgets/prep_segmented_control.dart';
 import '../widgets/media_tab_content.dart';
+import '../widgets/prep_content_service.dart';
+import '../widgets/prep_progress_store.dart';
+import '../widgets/prep_lessons_view.dart';
 import '../../../widgets/app_theme.dart';
 import '../../../widgets/app_header.dart';
 
 class WritingDetailsScreen extends StatefulWidget {
-  const WritingDetailsScreen({super.key});
+  /// 'IELTS' or 'PTE' (the tab the student opened). Null falls back to the saved preference.
+  final String? examType;
+  const WritingDetailsScreen({super.key, this.examType});
 
   @override
   State<WritingDetailsScreen> createState() => _WritingDetailsScreenState();
@@ -20,11 +22,10 @@ class WritingDetailsScreen extends StatefulWidget {
 class _WritingDetailsScreenState extends State<WritingDetailsScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isLoading = true;
+  Map<String, List<LessonItem>> _liveSections = {};
   List<dynamic> _mediaItems = [];
+  bool _fromCache = false;
   int _selectedTabIndex = 0;
-
-  Map<String, List<LessonItem>> _fundamentalsSections = {};
-  Map<String, List<LessonItem>> _essaySections = {};
 
   @override
   void initState() {
@@ -32,110 +33,19 @@ class _WritingDetailsScreenState extends State<WritingDetailsScreen> {
     _fetchWritingLessons();
   }
 
+  int get _lessonCount =>
+      _liveSections.values.fold<int>(0, (sum, items) => sum + items.length);
+
+  String get _exam => PrepContentService.resolveExam(widget.examType);
+
   Future<void> _fetchWritingLessons() async {
-    try {
-      final pref = UserNotifier.notifier.value['preference'] ?? 'IELTS';
-      final listResponse = await ApiService.get('/content/preparations?test_type=$pref&section=Writing');
-      if (listResponse.statusCode == 200) {
-        final listData = jsonDecode(listResponse.body);
-        if (listData['success'] == true && listData['data'] != null && listData['data'].isNotEmpty) {
-          final prepId = listData['data'][0]['id'];
-          final detailResponse = await ApiService.get('/content/preparations/lesson/$prepId');
-          if (detailResponse.statusCode == 200) {
-            final detailData = jsonDecode(detailResponse.body);
-            if (detailData['success'] == true && detailData['data'] != null) {
-              final List dynamicList = detailData['data']['parts'] ?? [];
-              final List mediaList = detailData['data']['media'] ?? [];
-              Map<String, List<LessonItem>> tempFundamentals = {};
-              Map<String, List<LessonItem>> tempEssay = {};
-              RegExp emojiReg = RegExp(r'([📚💡🎯🎨📜📝⏱️🔥🧠])');
-
-              for (var part in dynamicList) {
-                String partName = part['part_title'] ?? 'Part 1: Writing Fundamentals';
-                String rawText = part['part_content'] ?? '';
-                List<String> segments = rawText.split(emojiReg);
-                List<RegExpMatch> matches = emojiReg.allMatches(rawText).toList();
-
-                if (segments.isNotEmpty && segments[0].trim().isEmpty) {
-                  segments.removeAt(0);
-                }
-
-                List<LessonItem> parsedItems = [];
-                for (int i = 0; i < segments.length; i++) {
-                  String emoji = (i < matches.length) ? matches[i].group(0) ?? '📚' : '📚';
-                  String segment = segments[i].trim();
-                  if (segment.isEmpty) continue;
-
-                  List<String> lines = segment.split('\n');
-                  String title = lines[0].trim();
-                  String subtitle = lines.sublist(1).join('\n').trim();
-
-                  String tag = 'LESSON';
-                  IconData icon = Icons.layers;
-                  Color baseColor = Colors.blue;
-                  Color textTagColor = Colors.blue;
-
-                  if (emoji == '💡' || emoji == '🔥') {
-                    tag = 'TIP';
-                    icon = Icons.lightbulb_outline;
-                    baseColor = Colors.amber;
-                    textTagColor = Colors.green;
-                  } else if (emoji == '🎯' || emoji == '🧠') {
-                    tag = 'QUIZ';
-                    icon = Icons.track_changes;
-                    baseColor = Colors.red;
-                    textTagColor = Colors.orange;
-                  } else if (emoji == '⏱️') {
-                    icon = Icons.timer_outlined;
-                  }
-
-                  parsedItems.add(LessonItem(
-                    title: title,
-                    subtitle: subtitle,
-                    tag: tag,
-                    icon: icon,
-                    bgColor: baseColor.withValues(alpha: 0.12),
-                    iconColor: baseColor,
-                    tagColor: textTagColor,
-                  ));
-                }
-
-                if (parsedItems.isNotEmpty) {
-                  String nameLower = partName.toLowerCase();
-                  if (nameLower.contains('essay') || nameLower.contains('part 2') || nameLower.contains('part2')) {
-                    tempEssay[partName] = parsedItems;
-                  } else {
-                    tempFundamentals[partName] = parsedItems;
-                  }
-                }
-              }
-
-              if (mounted) {
-                setState(() {
-                  _mediaItems = mediaList;
-                  _fundamentalsSections = tempFundamentals;
-                  _essaySections = tempEssay;
-                  _isLoading = false;
-                });
-                return;
-              }
-            }
-          }
-        }
-      }
-      _showEmptyCmsState();
-    } catch (e) {
-      debugPrint(e.toString());
-      _showEmptyCmsState();
-    }
-  }
-
-  void _showEmptyCmsState() {
+    final content = await PrepContentService.load(section: 'Writing', exam: widget.examType);
+    PrepProgressStore.instance.open(PrepContentService.resolveExam(widget.examType), 'Writing');
     if (!mounted) return;
     setState(() {
-      _mediaItems = [];
-      _fundamentalsSections = {};
-      _essaySections = {};
+      _liveSections = content.sections;
+      _mediaItems = content.media;
+      _fromCache = content.fromCache;
       _isLoading = false;
     });
   }
@@ -152,7 +62,7 @@ class _WritingDetailsScreenState extends State<WritingDetailsScreen> {
               showBackButton: true,
               titleWidget: Row(
                 children: [
-                  const Icon(Icons.book, color: Color(0xFF007BFF), size: 24),
+                  const Icon(Icons.edit_note, color: Colors.orange, size: 24),
                   const SizedBox(width: 8),
                   Text(
                     'Writing Prep',
@@ -167,89 +77,53 @@ class _WritingDetailsScreenState extends State<WritingDetailsScreen> {
             ),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF007BFF)))
+                  ? const Center(child: CircularProgressIndicator(color: Colors.orange))
                   : RefreshIndicator(
-                      onRefresh: _fetchWritingLessons,
-                      color: const Color(0xFF007BFF),
-                      child: SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Column(
-                          children: [
-                            const SizedBox(height: 15),
-                            const WritingHeader(),
-                            PrepSegmentedControl(
-                              selectedIndex: _selectedTabIndex,
-                              onChanged: (index) {
-                                setState(() {
-                                  _selectedTabIndex = index;
-                                });
-                              },
-                              mediaCount: _mediaItems.length,
-                            ),
-                            const SizedBox(height: 10),
-                            if (_selectedTabIndex == 0) ...[
-                              const WritingAICard(),
-                              const SizedBox(height: 15),
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: AppTheme.tileItemBg(context),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Column(
-                                  children: [
-                                    if (_fundamentalsSections.isNotEmpty) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 4, top: 8, bottom: 4),
-                                        child: Row(
-                                          children: [
-                                            const Icon(Icons.edit_note, color: Color(0xFF007BFF), size: 20),
-                                            const SizedBox(width: 8),
-                                            Text('Writing Fundamentals', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.primaryText(context))),
-                                          ],
-                                        ),
-                                      ),
-                                      ..._fundamentalsSections.entries.map((entry) {
-                                        return CollapsibleLessonTile(title: entry.key, items: entry.value);
-                                      }),
-                                    ],
-                                    if (_essaySections.isNotEmpty) ...[
-                                      const SizedBox(height: 10),
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 4, top: 8, bottom: 4),
-                                        child: Row(
-                                          children: [
-                                            const Icon(Icons.description_outlined, color: Color(0xFF007BFF), size: 20),
-                                            const SizedBox(width: 8),
-                                            Text('Essay Writing', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.primaryText(context))),
-                                          ],
-                                        ),
-                                      ),
-                                      ..._essaySections.entries.map((entry) {
-                                        return CollapsibleLessonTile(title: entry.key, items: entry.value);
-                                      }),
-                                    ],
-                                    if (_fundamentalsSections.isEmpty && _essaySections.isEmpty)
-                                      const Center(
-                                        child: Padding(
-                                          padding: EdgeInsets.only(top: 40),
-                                          child: Text(
-                                            'No lessons yet — add content in Admin Preparation.',
-                                            textAlign: TextAlign.center,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ] else ...[
-                              MediaTabContent(mediaItems: _mediaItems),
-                            ],
-                            const SizedBox(height: 20),
-                          ],
-                        ),
+                onRefresh: _fetchWritingLessons,
+                color: Colors.orange,
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 15),
+                      WritingHeader(exam: _exam, lessonCount: _lessonCount),
+                      PrepSegmentedControl(
+                        selectedIndex: _selectedTabIndex,
+                        onChanged: (index) {
+                          setState(() {
+                            _selectedTabIndex = index;
+                          });
+                        },
+                        mediaCount: _mediaItems.length,
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      if (_selectedTabIndex == 0) ...[
+                        WritingAICard(exam: _exam),
+                        const SizedBox(height: 25),
+                        if (_liveSections.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 40),
+                            child: Text(
+                              'No lessons yet — add content in Admin Preparation.',
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        else
+                          PrepLessonsView(
+  sections: _liveSections,
+  exam: PrepContentService.resolveExam(widget.examType),
+  section: 'Writing',
+  fromCache: _fromCache,
+),
+                      ] else ...[
+                        MediaTabContent(mediaItems: _mediaItems),
+                      ],
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),

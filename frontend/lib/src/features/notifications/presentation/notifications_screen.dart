@@ -22,6 +22,31 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
   }
 
+  // Groups the (newest first) list into Today / Yesterday / Earlier sections.
+  // Each entry is either a String (section title) or a NotificationModel.
+  List<Object> _buildGroupedItems(List<NotificationModel> items) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final result = <Object>[];
+    String? current;
+    for (final n in items) {
+      final local = n.createdAt.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      final label = day == today
+          ? 'Today'
+          : day == yesterday
+              ? 'Yesterday'
+              : 'Earlier';
+      if (label != current) {
+        result.add(label);
+        current = label;
+      }
+      result.add(n);
+    }
+    return result;
+  }
+
   Future<void> _handleTap(NotificationModel notification) async {
     final provider = context.read<NotificationProvider>();
     await provider.markAsRead(notification.id);
@@ -102,18 +127,41 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ),
                     ],
                   )
-                : ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                    itemCount: provider.notifications.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final notification = provider.notifications[index];
-                      return NotificationTile(
-                        notification: notification,
-                        onTap: () => _handleTap(notification),
-                        onDismiss: () =>
-                            provider.deleteNotification(notification.id),
+                : Builder(
+                    builder: (context) {
+                      final items = _buildGroupedItems(provider.notifications);
+                      return ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          if (item is String) {
+                            return Padding(
+                              padding: EdgeInsets.only(top: index == 0 ? 0 : 14, bottom: 8),
+                              child: Text(
+                                item,
+                                style: TextStyle(
+                                  color: AppTheme.secondaryText(context),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            );
+                          }
+                          final notification = item as NotificationModel;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: NotificationTile(
+                              key: ValueKey(notification.id),
+                              notification: notification,
+                              onTap: () => _handleTap(notification),
+                              onDismiss: () =>
+                                  provider.deleteNotification(notification.id),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),

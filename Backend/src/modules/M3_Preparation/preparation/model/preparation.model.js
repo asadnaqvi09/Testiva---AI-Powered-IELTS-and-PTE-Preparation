@@ -124,3 +124,38 @@ export const deletePrepParts = async (prep_id, client = pool) => {
 export const deletePrepMedia = async (prep_id, client = pool) => {
     await client.query(`DELETE FROM prep_media WHERE prep_id = $1`, [prep_id]);
 };
+
+// Same emoji markers the student app splits lesson text on. Built from code points so the
+// file stays ASCII; no "u" flag on purpose, so it splits exactly like the Flutter parser.
+const LESSON_MARKERS = [0x1F4DA, 0x1F4A1, 0x1F3AF, 0x1F3A8, 0x1F4DC, 0x1F4DD, 0x23F1, 0xFE0F, 0x1F525, 0x1F9E0]
+    .map((cp) => String.fromCodePoint(cp))
+    .join('');
+const LESSON_SPLIT = new RegExp(`[${LESSON_MARKERS}]`);
+
+export const countLessonsInText = (text) =>
+    String(text || '')
+        .split(LESSON_SPLIT)
+        .filter((segment) => segment.trim().length > 0).length;
+
+// lessons_count (lessons + tips shown in the app) and pdf_count per preparation id.
+export const getPrepCounts = async (ids) => {
+    const counts = new Map();
+    if (!Array.isArray(ids) || ids.length === 0) return counts;
+    const [parts, media] = await Promise.all([
+        pool.query(`SELECT prep_id, part_content FROM prep_parts WHERE prep_id = ANY($1)`, [ids]),
+        pool.query(
+            `SELECT prep_id, COUNT(*)::int AS pdf_count FROM prep_media WHERE prep_id = ANY($1) GROUP BY prep_id`,
+            [ids]
+        ),
+    ]);
+    for (const id of ids) counts.set(String(id), { lessons: 0, pdfs: 0 });
+    for (const row of parts.rows) {
+        const entry = counts.get(String(row.prep_id));
+        if (entry) entry.lessons += countLessonsInText(row.part_content);
+    }
+    for (const row of media.rows) {
+        const entry = counts.get(String(row.prep_id));
+        if (entry) entry.pdfs = row.pdf_count;
+    }
+    return counts;
+};

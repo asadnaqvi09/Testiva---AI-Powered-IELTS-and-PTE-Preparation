@@ -18,6 +18,29 @@ export const createNotification = async ({ user_id, actor_id = null, type, title
   return result.rows[0];
 };
 
+// Latest notification of one kind for one target (used to merge repeated likes into one row).
+export const findNotificationByTarget = async ({ user_id, type, post_id }) => {
+  const result = await pool.query(
+    `SELECT * FROM notifications
+     WHERE user_id = $1 AND type = $2 AND post_id = $3
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [user_id, type, post_id]
+  );
+  return result.rows[0] || null;
+};
+
+export const refreshNotification = async (id, { actor_id = null, title, message }) => {
+  const result = await pool.query(
+    `UPDATE notifications
+     SET actor_id = $2, title = $3, message = $4, is_read = false, created_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [id, actor_id, title, message]
+  );
+  return result.rows[0] || null;
+};
+
 export const createBulkNotifications = async ({ recipientIds, senderId = null, type, title, message, post_id = null, comment_id = null }) => {
   if (!recipientIds || !recipientIds.length) return [];
   const result = await pool.query(

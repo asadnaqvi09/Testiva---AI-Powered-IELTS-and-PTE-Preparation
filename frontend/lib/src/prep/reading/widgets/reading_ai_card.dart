@@ -5,7 +5,9 @@ import 'package:frontend/core/services/user_notifier.dart';
 
 /// Live tip from GET /ai/recommendation (falls back to short local tip).
 class ReadingAICard extends StatefulWidget {
-  const ReadingAICard({super.key});
+  /// 'IELTS' or 'PTE'. Null falls back to the saved preference.
+  final String? exam;
+  const ReadingAICard({super.key, this.exam});
 
   @override
   State<ReadingAICard> createState() => _ReadingAICardState();
@@ -21,11 +23,13 @@ class _ReadingAICardState extends State<ReadingAICard> {
     _loadTip();
   }
 
+  String get _exam => (widget.exam ?? UserNotifier.notifier.value['preference'] ?? 'IELTS')
+      .toString()
+      .toUpperCase();
+
   Future<void> _loadTip() async {
     try {
-      final exam = (UserNotifier.notifier.value['preference'] ?? 'IELTS')
-          .toString()
-          .toUpperCase();
+      final exam = _exam;
       final res = await ApiService.get('/ai/recommendation?exam_type=$exam');
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body);
@@ -45,8 +49,9 @@ class _ReadingAICardState extends State<ReadingAICard> {
     if (mounted) {
       setState(() {
         // This is a comment: offline / API fallback
-        _tip =
-            'Skim the passage first, then match keywords in True/False/Not Given items.';
+        _tip = _exam == 'PTE'
+            ? 'For fill-in-the-blanks, check grammar and collocation first, then pick the word that fits both.'
+            : 'Skim the passage first, then match keywords in True/False/Not Given items.';
         _loading = false;
       });
     }

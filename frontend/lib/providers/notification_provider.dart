@@ -78,9 +78,17 @@ class NotificationProvider extends ChangeNotifier {
         final notification = NotificationModel.fromJson(
           Map<String, dynamic>.from(raw),
         );
-        if (_seenIds.contains(notification.id)) return;
-
-        _seenIds.add(notification.id);
+        // A grouped notification (e.g. likes on one post) comes again with the same id
+        // and new text: replace the old row and move it to the top.
+        final alreadySeen = _seenIds.contains(notification.id);
+        var wasRead = false;
+        if (alreadySeen) {
+          final existingIndex = _notifications.indexWhere((n) => n.id == notification.id);
+          if (existingIndex == -1) return;
+          wasRead = _notifications.removeAt(existingIndex).isRead;
+        } else {
+          _seenIds.add(notification.id);
+        }
         _notifications.insert(0, notification);
 
         // This is a comment: support data.unread_count and legacy unreadCount
@@ -89,7 +97,7 @@ class NotificationProvider extends ChangeNotifier {
           _unreadCount = nested['unread_count'] as int;
         } else if (data['unreadCount'] is int) {
           _unreadCount = data['unreadCount'] as int;
-        } else if (!notification.isRead) {
+        } else if (!notification.isRead && (!alreadySeen || wasRead)) {
           _unreadCount += 1;
         }
 

@@ -7,7 +7,14 @@ Shared enum for Flutter + Admin TopBar filters (`notif_prefs`).
 | `test_result_synced` | student | Open All Tests / result |
 | `preference_change_request` | admin | Users → Approve queue |
 | `admin_subscription_changed` | admin | Users / Subscriptions |
-| `post_flagged` | student | Community |
+| `post_flagged` | student | Community (post hidden pending review) |
+| `post_unflagged` | student | Community (post restored) |
+| `post_deleted` | student | Community (admin removed the post; message holds the reason) |
+| `post_like` | student | Open the post. "<name> liked your post." (actor name is read from the DB, not the JWT) |
+| `post_comment` | student | Open the post. "<name> commented on your post." |
+| `comment_reply` | student | Open the post/comment. "<name> replied to your comment." |
+| `preference_new_post` | student | Community post in the student's exam track |
+| `admin_new_user` / `admin_new_post` | admin | Users / Community review |
 | `new_post` / community events | student+admin | Community tab |
 | `notification:new` (socket) | both | Refresh inbox |
 

@@ -5,30 +5,56 @@ import '../writing/writing_details_screen.dart';
 import '../listening/listening_details_screen.dart';
 import '../speaking/speaking_details_screen.dart';
 import '../../../../widgets/app_theme.dart';
+import 'prep_progress_store.dart';
 
 class ModuleCard extends StatelessWidget {
   final PrepModule module;
   final bool isRecommended;
-  const ModuleCard({super.key, required this.module, this.isRecommended = false});
+  /// Exam tab the card belongs to ('IELTS' or 'PTE'); passed to the details screen.
+  final String? examType;
+  const ModuleCard({super.key, required this.module, this.isRecommended = false, this.examType});
+
+  /// Section name used by the progress API, or null for modules without lessons.
+  String? get _section {
+    final t = module.title.toLowerCase();
+    if (t.contains('read')) return 'Reading';
+    if (t.contains('writ')) return 'Writing';
+    if (t.contains('listen')) return 'Listening';
+    if (t.contains('speak')) return 'Speaking';
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: PrepProgressStore.instance,
+      builder: (context, _) => _buildCard(context),
+    );
+  }
+
+  Widget _buildCard(BuildContext context) {
+    final section = _section;
+    final exam = (examType ?? 'IELTS').toUpperCase();
+    final total = module.lessonsCount;
+    final done = (section == null || total <= 0)
+        ? 0
+        : PrepProgressStore.instance.doneCount(exam, section).clamp(0, total);
     return GestureDetector(
       onTap: () {
         final String titleLower = module.title.toLowerCase();
 
         if (titleLower.contains('read')) {
           Navigator.push(context,
-              MaterialPageRoute(builder: (context) => const ReadingDetailsScreen()));
+              MaterialPageRoute(builder: (context) => ReadingDetailsScreen(examType: examType)));
         } else if (titleLower.contains('writ')) {
           Navigator.push(context,
-              MaterialPageRoute(builder: (context) => const WritingDetailsScreen()));
+              MaterialPageRoute(builder: (context) => WritingDetailsScreen(examType: examType)));
         } else if (titleLower.contains('listen')) {
           Navigator.push(context,
-              MaterialPageRoute(builder: (context) => const ListeningDetailsScreen()));
+              MaterialPageRoute(builder: (context) => ListeningDetailsScreen(examType: examType)));
         } else if (titleLower.contains('speak')) {
           Navigator.push(context,
-              MaterialPageRoute(builder: (context) => const SpeakingDetailsScreen()));
+              MaterialPageRoute(builder: (context) => SpeakingDetailsScreen(examType: examType)));
         } else {
           ScaffoldMessenger.of(context).clearSnackBars();
           ScaffoldMessenger.of(context).showSnackBar(
@@ -137,6 +163,27 @@ class ModuleCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (done > 0) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: done / total,
+                  minHeight: 5,
+                  backgroundColor: module.color.withValues(alpha: 0.15),
+                  valueColor: AlwaysStoppedAnimation<Color>(module.color),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '$done/$total done · ${(done * 100 / total).round()}%',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: module.color,
+                ),
+              ),
+            ],
           ],
         ),
       ),

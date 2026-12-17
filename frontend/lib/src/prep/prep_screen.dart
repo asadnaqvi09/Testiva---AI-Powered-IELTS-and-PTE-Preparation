@@ -7,6 +7,8 @@ import 'package:frontend/core/services/user_notifier.dart';
 import 'package:frontend/core/constants/app_colors.dart';
 import 'package:frontend/widgets/app_header.dart';
 import 'package:frontend/src/prep/widgets/module_card.dart';
+import 'package:frontend/src/prep/widgets/prep_progress_store.dart';
+import 'package:frontend/src/prep/widgets/prep_continue_card.dart';
 import 'package:frontend/widgets/custom_drawer.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:frontend/core/utils/responsive.dart';
@@ -104,6 +106,7 @@ class _PrepScreenState extends State<PrepScreen> {
   Future<void> _fetchLiveModules() async {
     setState(() => _isLoading = true);
     _refreshAIRecommendation();
+    PrepProgressStore.instance.load(selectedType);
     try {
       final response = await ApiService.get('/content/preparations?test_type=$selectedType');
       if (response.statusCode == 200) {
@@ -144,12 +147,38 @@ class _PrepScreenState extends State<PrepScreen> {
     // _loadOriginalFallbackModules();
   }
 
+  static int? _asInt(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toInt();
+    return int.tryParse(v.toString());
+  }
+
   void _applyPrepList(List dynamicList) {
+    // One card per section: several preparation records of the same section are merged.
+    final Map<String, Map<String, dynamic>> grouped = {};
+    for (final json in dynamicList) {
+      final map = Map<String, dynamic>.from(json as Map);
+      final sectionStr = (map['section'] ?? map['title'] ?? '').toString();
+      final key = sectionStr.trim().toLowerCase();
+      final lessons = _asInt(map['lessonsCount'] ?? map['lessons_count']);
+      final pdfs = _asInt(map['pdfCount'] ?? map['pdf_count']) ?? 0;
+      final done = (map['isCompleted'] ?? map['is_completed'] ?? false) == true;
+      final existing = grouped[key];
+      if (existing == null) {
+        grouped[key] = {'section': sectionStr, 'lessons': lessons, 'pdfs': pdfs, 'done': done};
+      } else {
+        final prevLessons = existing['lessons'] as int?;
+        existing['lessons'] =
+            (prevLessons == null && lessons == null) ? null : (prevLessons ?? 0) + (lessons ?? 0);
+        existing['pdfs'] = (existing['pdfs'] as int) + pdfs;
+        existing['done'] = (existing['done'] as bool) && done;
+      }
+    }
+
     setState(() {
-      _liveModules = dynamicList.map((json) {
-        final map = Map<String, dynamic>.from(json as Map);
-        String sectionStr = (map['section'] ?? map['title'] ?? '').toString();
-        String titleLower = sectionStr.toLowerCase();
+      _liveModules = grouped.values.map((g) {
+        final sectionStr = g['section'] as String;
+        final titleLower = sectionStr.toLowerCase();
         IconData moduleIcon = Icons.book_outlined;
         if (titleLower.contains('read')) moduleIcon = Icons.book_outlined;
         if (titleLower.contains('writ')) moduleIcon = Icons.edit_note;
@@ -161,17 +190,17 @@ class _PrepScreenState extends State<PrepScreen> {
         if (titleLower.contains('speak')) moduleColor = Colors.purple;
         return PrepModule(
           title: sectionStr,
-          lessonsCount: map['lessonsCount'] ?? map['lessons_count'] ?? 8,
-          pdfCount: map['pdfCount'] ?? map['pdf_count'] ?? 0,
+          // Old cached lists have no count, keep the previous default for them.
+          lessonsCount: (g['lessons'] as int?) ?? 8,
+          pdfCount: g['pdfs'] as int,
           icon: moduleIcon,
           color: moduleColor,
-          isCompleted: map['isCompleted'] ?? map['is_completed'] ?? false,
+          isCompleted: g['done'] as bool,
         );
       }).toList();
       _isLoading = false;
     });
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -295,6 +324,7 @@ class _PrepScreenState extends State<PrepScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              PrepContinueCard(exam: selectedType),
               _buildAIRecommendation(context),
               const SizedBox(height: 25),
               Text('$selectedType Modules', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryText(context))),
@@ -327,7 +357,11 @@ class _PrepScreenState extends State<PrepScreen> {
                   final focus = (_focusModule ?? '').toLowerCase();
                   final title = module.title.toLowerCase();
                   final isRecommended = focus.isNotEmpty && title.contains(focus);
-                  return ModuleCard(module: module, isRecommended: isRecommended);
+                  return ModuleCard(
+                    module: module,
+                    isRecommended: isRecommended,
+                    examType: selectedType,
+                  );
                 },
               ),
               const SizedBox(height: 28),

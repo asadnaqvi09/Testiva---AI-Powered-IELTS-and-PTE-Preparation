@@ -160,11 +160,17 @@ export const getPrepLessons = async (req, res) => {
             value.section,
             value.search
         );
+        // lessons_count / pdf_count let the app show real numbers on the module cards
+        const counts = await prepModel.getPrepCounts(preparations.map((p) => p.id));
+        const data = preparations.map((p) => {
+            const entry = counts.get(String(p.id)) || { lessons: 0, pdfs: 0 };
+            return { ...p, lessons_count: entry.lessons, pdf_count: entry.pdfs };
+        });
         // This is a comment: lessons + meta for clients; data stays array for compat
         return res.status(200).json({
             success: true,
-            count: preparations.length,
-            data: preparations,
+            count: data.length,
+            data,
             meta: {
                 total: preparations.length,
                 test_type: activeTestType || null,

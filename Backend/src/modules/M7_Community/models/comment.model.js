@@ -64,6 +64,11 @@ export const getCommentsForPost = async ({ postId, userId }) => {
     WHERE c.post_id = $1
       AND c.deleted_at IS NULL
       AND c.is_flagged = FALSE
+      AND NOT EXISTS (
+        SELECT 1 FROM user_blocks ub
+        WHERE (ub.blocker_id = $2 AND ub.blocked_id = c.user_id)
+           OR (ub.blocker_id = c.user_id AND ub.blocked_id = $2)
+      )
     GROUP BY
       c.id,
       c.post_id,
