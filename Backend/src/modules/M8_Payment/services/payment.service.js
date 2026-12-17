@@ -1,101 +1,87 @@
+import pool from "../../../config/db.js";
+import { getPlan } from "./planCatalog.js";
+import { mergeEntitlement } from "./entitlement.js";
+import { createHostedCheckout } from "./safepay.service.js";
 import {
-  stripe,
-  isStripeConfigured,
-  getPlan,
-} from "./stripe.service.js";
-import {
-  findPaymentBySessionId,
-  insertPaymentEvent,
+  createCheckoutRow,
+  setCheckoutTracker,
+  generateReferenceId,
 } from "../models/payment.model.js";
-import {
-  updateUserPaymentUnlock,
-  findUserById,
-} from "../../M1_Identity/user.model.js";
 
-// This is a comment: payment business logic extracted from controller
+const USER_RETURNING = `id, email, full_name, role, subscription, preference, unlocked_exam`;
 
-export async function buildCheckoutLineItems(plan) {
-  const priceId = process.env[plan.envPriceKey];
-  if (priceId) return [{ price: priceId, quantity: 1 }];
-  return [
-    {
-      price_data: {
-        currency: plan.currency,
-        product_data: { name: `Testiva ${plan.label}` },
-        unit_amount: plan.fallbackUnitAmount,
-      },
-      quantity: 1,
-    },
-  ];
-}
-
-export async function createStripeCheckoutSession({
-  user,
-  planKey,
-  successUrl,
-  cancelUrl,
-}) {
+/** Server decides amount from the catalog; the client only sends a plan key. */
+export const startCheckout = async ({ user, planKey, redirectUrl, cancelUrl }) => {
   const plan = getPlan(planKey);
-  if (!plan) throw new Error("Invalid plan");
-  if (!isStripeConfigured()) throw new Error("Stripe is not configured");
+  if (!plan) throw Object.assign(new Error("Invalid plan"), { status: 400 });
 
-  const lineItems = await buildCheckoutLineItems(plan);
-  return stripe.checkout.sessions.create({
-    mode: "payment",
-    customer_email: user.email,
-    client_reference_id: user.id,
-    line_items: lineItems,
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    metadata: {
-      user_id: user.id,
-      plan: planKey,
-      unlocked_exam: plan.unlocked_exam,
-      subscription: plan.subscription,
-    },
+  const row = await createCheckoutRow({ userId: user.id, plan: plan.key, amount: plan.amount, currency: plan.currency });
+  const { tracker, checkoutUrl } = await createHostedCheckout({
+    amount: plan.amount,
+    orderId: row.id,
+    redirectUrl: `${redirectUrl}${redirectUrl.includes("?") ? "&" : "?"}order_id=${row.id}`,
+    cancelUrl,
   });
-}
+  await setCheckoutTracker(row.id, tracker);
+  return { orderId: row.id, tracker, checkoutUrl, plan };
+};
 
-export async function applyCheckoutEntitlement(session) {
-  const sessionId = session.id;
-  const existing = await findPaymentBySessionId(sessionId);
-  if (existing) {
-    const user = await findUserById(existing.user_id);
-    return { alreadyProcessed: true, user };
+/**
+ * Idempotent fulfillment: one transaction, row-locked on the checkout.
+ * Safe to call from both the webhook and /confirm, in any order, any number of times.
+ */
+export const fulfillCheckout = async ({ tracker, rawPayload = {} }) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: co } = await client.query(
+      `SELECT * FROM payment_checkouts WHERE provider_tracker = $1 FOR UPDATE`,
+      [tracker],
+    );
+    const checkout = co[0];
+    if (!checkout) throw Object.assign(new Error("Unknown tracker"), { status: 404 });
+
+    if (checkout.status === "completed") {
+      const { rows: u } = await client.query(`SELECT ${USER_RETURNING} FROM users WHERE id = $1`, [checkout.user_id]);
+      await client.query("COMMIT");
+      return { alreadyProcessed: true, user: u[0] || null, checkout };
+    }
+
+    const plan = getPlan(checkout.plan);
+    if (!plan) throw new Error(`Checkout has unknown plan: ${checkout.plan}`);
+
+    const { rows: cu } = await client.query(
+      `SELECT subscription, unlocked_exam FROM users WHERE id = $1 FOR UPDATE`,
+      [checkout.user_id],
+    );
+    if (!cu[0]) throw Object.assign(new Error("User not found"), { status: 404 });
+    const next = mergeEntitlement(cu[0], plan);
+
+    await client.query(
+      `INSERT INTO payment_events (
+         user_id, provider, provider_tracker, reference_id, plan, unlocked_exam, subscription,
+         amount_total, currency, status, raw_payload
+       ) VALUES ($1,'safepay',$2,$3,$4,$5,$6,$7,$8,'completed',$9::jsonb)`,
+      [
+        checkout.user_id, tracker, generateReferenceId(), plan.key, plan.unlocked_exam, plan.subscription,
+        checkout.amount, checkout.currency, JSON.stringify(rawPayload || {}),
+      ],
+    );
+    const { rows: updated } = await client.query(
+      `UPDATE users SET subscription = $2, unlocked_exam = $3, updated_at = NOW()
+       WHERE id = $1 RETURNING ${USER_RETURNING}`,
+      [checkout.user_id, next.subscription, next.unlocked_exam],
+    );
+    await client.query(
+      `UPDATE payment_checkouts SET status = 'completed', updated_at = NOW() WHERE id = $1`,
+      [checkout.id],
+    );
+    await client.query("COMMIT");
+    return { alreadyProcessed: false, user: updated[0], checkout };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
-
-  const userId =
-    session.metadata?.user_id || session.client_reference_id || null;
-  const planKey = session.metadata?.plan;
-  const plan = getPlan(planKey);
-  const subscription =
-    session.metadata?.subscription || plan?.subscription || "basic";
-  const unlockedExam =
-    session.metadata?.unlocked_exam || plan?.unlocked_exam || null;
-
-  if (!userId || !unlockedExam) {
-    throw new Error("Checkout session missing user_id or unlocked_exam metadata");
-  }
-
-  const updated = await updateUserPaymentUnlock(userId, {
-    subscription,
-    unlocked_exam: unlockedExam,
-  });
-
-  await insertPaymentEvent({
-    userId,
-    stripeSessionId: sessionId,
-    stripePaymentIntent:
-      typeof session.payment_intent === "string"
-        ? session.payment_intent
-        : session.payment_intent?.id,
-    plan: planKey || "unknown",
-    unlockedExam,
-    subscription,
-    amountTotal: session.amount_total,
-    currency: session.currency,
-    rawPayload: session,
-  });
-
-  return { alreadyProcessed: false, user: updated };
-}
+};

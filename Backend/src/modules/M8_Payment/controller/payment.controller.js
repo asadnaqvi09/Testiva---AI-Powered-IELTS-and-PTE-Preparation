@@ -1,280 +1,285 @@
-import { createCheckoutSchema } from "../validator/payment.validator.js";
+import Joi from "joi";
+import { createCheckoutSchema, confirmSchema } from "../validator/payment.validator.js";
+import { getPlanCatalog, getPlan, formatPkr } from "../services/planCatalog.js";
 import {
-  stripe,
-  isStripeConfigured,
-  getPlan,
-} from "../services/stripe.service.js";
+  getSafepayConfig,
+  isSafepayConfigured,
+  fetchTracker,
+  isPaidState,
+  verifyWebhookSignature,
+} from "../services/safepay.service.js";
+import { startCheckout, fulfillCheckout } from "../services/payment.service.js";
+import { previewRefund, refundPayment, finalizeRefund } from "../services/refund.service.js";
+import {
+  findCheckoutByRef,
+  markCheckoutFailed,
+  recordWebhookEvent,
+  findPaymentByTracker,
+  listPaymentEventsForUser,
+} from "../models/payment.model.js";
 import { findUserById } from "../../M1_Identity/user.model.js";
 import { resolveUnlockedExam, resolveSubscription } from "../../../utils/helpers.js";
-import {
-  createStripeCheckoutSession,
-  applyCheckoutEntitlement,
-} from "../services/payment.service.js";
-import { listPaymentEventsForUser } from "../models/payment.model.js";
 
-const appBaseUrl = () =>
-  process.env.APP_PUBLIC_URL ||
-  process.env.CLIENT_URL ||
-  "http://localhost:5173";
+const appBaseUrl = () => process.env.APP_PUBLIC_URL || process.env.CLIENT_URL || "http://localhost:5173";
 
-const flutterReturnBase = () =>
-  process.env.FLUTTER_PAYMENT_RETURN_URL || "testiva://payment";
+const backendBase = (req) =>
+  (process.env.BACKEND_PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
+
+const unlockedUserPayload = (user) => ({
+  id: user.id,
+  full_name: user.full_name,
+  email: user.email,
+  role: user.role,
+  subscription: resolveSubscription(user),
+  preference: user.preference,
+  unlocked_exam: resolveUnlockedExam(user),
+});
 
 export const listPlans = async (_req, res) => {
-  try {
-    return res.json({
-      success: true,
-      data: [
-        {
-          plan: "basic_ielts",
-          label: "Basic IELTS",
-          price: 399,
-          price_label: "Rs 399",
-          currency: "PKR",
-          unlocked_exam: "IELTS",
-          subscription: "basic",
-          desc: "Single-exam unlock via Stripe (IELTS)",
-        },
-        {
-          plan: "basic_pte",
-          label: "Basic PTE",
-          price: 399,
-          price_label: "Rs 399",
-          currency: "PKR",
-          unlocked_exam: "PTE",
-          subscription: "basic",
-          desc: "Single-exam unlock via Stripe (PTE)",
-        },
-        {
-          plan: "premium",
-          label: "Premium (IELTS + PTE)",
-          price: 699,
-          price_label: "Rs 699",
-          currency: "PKR",
-          unlocked_exam: "BOTH",
-          subscription: "premium",
-          desc: "Full unlock for both exams",
-        },
-      ],
-      stripe_configured: isStripeConfigured(),
-    });
-  } catch (error) {
-    console.error("listPlans:", error);
-    return res.status(500).json({ success: false, message: "Failed to list plans" });
-  }
+  const catalog = getPlanCatalog();
+  const descs = {
+    basic_ielts: "Unlock IELTS premium mocks",
+    basic_pte: "Unlock PTE premium mocks",
+    premium: "Full unlock for both exams",
+  };
+  return res.json({
+    success: true,
+    data: Object.values(catalog).map((p) => ({
+      plan: p.key,
+      label: p.label,
+      price: p.amount / 100,
+      amount: p.amount,
+      price_label: formatPkr(p.amount),
+      currency: p.currency,
+      unlocked_exam: p.unlocked_exam,
+      subscription: p.subscription,
+      desc: descs[p.key],
+    })),
+    safepay_configured: isSafepayConfigured(),
+  });
 };
 
 export const createCheckoutSession = async (req, res) => {
   try {
-    if (!isStripeConfigured()) {
-      return res.status(503).json({
-        success: false,
-        message: "Stripe is not configured. Set STRIPE_SECRET_KEY in Backend .env",
-      });
+    if (!isSafepayConfigured()) {
+      return res.status(503).json({ success: false, message: "Payments are not configured on the server" });
     }
-
     const { error, value } = createCheckoutSchema.validate(req.body);
-    if (error) {
-      return res.status(400).json({ success: false, message: error.details[0].message });
-    }
-
-    if (!getPlan(value.plan)) {
-      return res.status(400).json({ success: false, message: "Invalid plan" });
-    }
+    if (error) return res.status(400).json({ success: false, message: error.details[0].message });
+    if (!getPlan(value.plan)) return res.status(400).json({ success: false, message: "Invalid plan" });
 
     const user = await findUserById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ success: false, message: "User not found" });
-    }
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
 
-    const successUrl =
-      value.success_url ||
-      `${flutterReturnBase()}-success?session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl =
-      value.cancel_url || `${flutterReturnBase()}-cancel`;
-
-    // This is a comment: checkout creation via payment.service
-    const session = await createStripeCheckoutSession({
+    const base = `${backendBase(req)}/api/v1/payments`;
+    const result = await startCheckout({
       user,
       planKey: value.plan,
-      successUrl,
-      cancelUrl,
+      redirectUrl: `${base}/return`,
+      cancelUrl: `${base}/cancel`,
     });
 
     return res.status(200).json({
       success: true,
       data: {
-        session_id: session.id,
-        sessionId: session.id,
-        checkout_url: session.url,
-        url: session.url,
+        // session_id kept = tracker so existing Flutter clients keep working
+        session_id: result.tracker,
+        sessionId: result.tracker,
+        tracker: result.tracker,
+        order_id: result.orderId,
+        checkout_url: result.checkoutUrl,
+        url: result.checkoutUrl,
         plan: value.plan,
+        amount: result.plan.amount,
+        currency: result.plan.currency,
       },
     });
   } catch (error) {
-    console.error("createCheckoutSession:", error);
-    const raw = error.message || "Failed to create checkout session";
-    const missingKey = /STRIPE|api[_ ]?key|Invalid API Key/i.test(raw)
-      ? "Stripe key missing or invalid in Backend .env"
-      : raw;
-    return res.status(500).json({
-      success: false,
-      message: missingKey,
-    });
-  }
-};
-
-export const applyCheckoutSessionEntitlement = (session) =>
-  applyCheckoutEntitlement(session);
-
-export const stripeWebhook = async (req, res) => {
-  try {
-    if (!isStripeConfigured()) {
-      return res.status(503).send("Stripe not configured");
-    }
-
-    const sig = req.headers["stripe-signature"];
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-    let event;
-
-    if (webhookSecret && sig) {
-      event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
-    } else if (process.env.NODE_ENV !== "production") {
-      event = typeof req.body === "string" || Buffer.isBuffer(req.body)
-        ? JSON.parse(req.body.toString())
-        : req.body;
-      console.warn("[Stripe] Webhook signature skipped (dev mode / no STRIPE_WEBHOOK_SECRET)");
-    } else {
-      return res.status(400).send("Webhook secret required");
-    }
-
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object;
-      if (session.payment_status === "paid" || session.status === "complete") {
-        await applyCheckoutSessionEntitlement(session);
-      }
-    }
-
-    return res.json({ received: true });
-  } catch (error) {
-    console.error("stripeWebhook:", error.message);
-    return res.status(400).send(`Webhook Error: ${error.message}`);
+    console.error("createCheckoutSession:", error.message);
+    const status = error.status || 500;
+    return res.status(status).json({ success: false, message: status === 500 ? "Failed to create checkout" : error.message });
   }
 };
 
 export const confirmCheckoutSession = async (req, res) => {
   try {
-    if (!isStripeConfigured()) {
-      return res.status(503).json({ success: false, message: "Stripe not configured" });
-    }
-    const sessionId = req.query.session_id || req.body?.session_id;
-    if (!sessionId) {
-      return res.status(400).json({ success: false, message: "session_id required" });
+    const { error, value } = confirmSchema.validate({ ...req.query, ...req.body }, { stripUnknown: true });
+    if (error) return res.status(400).json({ success: false, message: "tracker or order_id required" });
+
+    const tracker = value.tracker || value.session_id;
+    const checkout = await findCheckoutByRef({ tracker, orderId: value.order_id });
+    if (!checkout || checkout.user_id !== req.user.id) {
+      return res.status(404).json({ success: false, message: "Checkout not found" });
     }
 
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-    if (session.metadata?.user_id && session.metadata.user_id !== req.user.id) {
-      return res.status(403).json({ success: false, message: "Session does not belong to user" });
+    let result;
+    if (checkout.status === "completed") {
+      result = await fulfillCheckout({ tracker: checkout.provider_tracker });
+    } else {
+      if (!checkout.provider_tracker) {
+        return res.status(400).json({ success: false, message: "Payment not started" });
+      }
+      const status = await fetchTracker(checkout.provider_tracker);
+      if (!isPaidState(status.state)) {
+        return res.status(400).json({ success: false, message: "Payment not completed yet", payment_status: status.state });
+      }
+      result = await fulfillCheckout({ tracker: checkout.provider_tracker, rawPayload: { via: "confirm", state: status.state } });
     }
 
-    if (session.payment_status !== "paid" && session.status !== "complete") {
-      return res.status(400).json({
-        success: false,
-        message: "Payment not completed yet",
-        payment_status: session.payment_status,
-      });
-    }
-
-    const result = await applyCheckoutSessionEntitlement(session);
     const user = result.user || (await findUserById(req.user.id));
-
-    // clean and optimized code — unlock payload for Flutter PremiumModal
-    const unlockedUser = {
-      id: user.id,
-      full_name: user.full_name,
-      email: user.email,
-      role: user.role,
-      subscription: resolveSubscription(user),
-      preference: user.preference,
-      unlocked_exam: resolveUnlockedExam(user),
-    };
-
-    return res.json({
-      success: true,
-      alreadyProcessed: result.alreadyProcessed,
-      user: unlockedUser,
-      data: { user: unlockedUser },
-    });
+    const unlockedUser = unlockedUserPayload(user);
+    return res.json({ success: true, alreadyProcessed: result.alreadyProcessed, user: unlockedUser, data: { user: unlockedUser } });
   } catch (error) {
-    console.error("confirmCheckoutSession:", error);
-    const raw = error.message || "Confirm failed";
-    const missingKey = /STRIPE|api[_ ]?key|Invalid API Key/i.test(raw)
-      ? "Stripe key missing or invalid in Backend .env"
-      : raw;
-    return res.status(500).json({ success: false, message: missingKey });
+    console.error("confirmCheckoutSession:", error.message);
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Confirm failed" });
   }
 };
+
+/**
+ * Safepay webhook. Mounted with express.raw BEFORE express.json.
+ * Signature is ALWAYS verified (no dev bypass). Errors return 500 so Safepay retries.
+ */
+export const safepayWebhook = async (req, res) => {
+  const cfg = getSafepayConfig();
+  const raw = req.body;
+  const signature = req.headers["x-sfpy-signature"];
+  if (!cfg.webhookSecret || !Buffer.isBuffer(raw) || !verifyWebhookSignature(raw, signature, cfg.webhookSecret)) {
+    return res.status(400).send("Invalid signature");
+  }
+
+  let event;
+  try {
+    event = JSON.parse(raw.toString("utf8"));
+  } catch {
+    return res.status(400).send("Invalid payload");
+  }
+
+  try {
+    const data = event.data || {};
+    const tracker = data.tracker;
+    if (event.type === "payment.succeeded" && tracker) {
+      if (!data.state || data.state === "TRACKER_ENDED") {
+        await fulfillCheckout({ tracker, rawPayload: event });
+      }
+    } else if (event.type === "payment.failed" && tracker) {
+      await markCheckoutFailed(tracker);
+    } else if (event.type === "payment.refunded" && tracker) {
+      const payment = await findPaymentByTracker(tracker);
+      if (payment && payment.status !== "refunded" && payment.status !== "partially_refunded") {
+        // Our own admin refund finalizes itself; this covers refunds made from the Safepay dashboard.
+        const full = data.state === "TRACKER_REFUNDED" || payment.refund_type === "full";
+        const type = payment.status === "refunding" ? payment.refund_type : full ? "full" : "half";
+        await finalizeRefund({ tracker, type, amount: undefined, reason: payment.status === "refunding" ? null : "Refunded via Safepay" });
+      }
+    }
+    // authorization.reversed / void.succeeded: acknowledged, no action needed for card purchases
+    await recordWebhookEvent({ eventToken: event.token, eventType: event.type });
+    return res.json({ received: true });
+  } catch (error) {
+    if (error.status === 404) {
+      // Not one of ours (e.g. other tracker on the same merchant): acknowledge, don't retry forever.
+      console.warn("[Safepay] webhook for unknown tracker ignored");
+      return res.json({ received: true });
+    }
+    console.error("safepayWebhook:", error.message);
+    return res.status(500).send("Webhook handler error");
+  }
+};
+
+const refundBodySchema = Joi.object({ reason: Joi.string().trim().allow("").max(500).optional() });
+
+export const adminRefundPreview = async (req, res) => {
+  try {
+    return res.json({ success: true, data: await previewRefund(req.params.id) });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Failed to load refund details" });
+  }
+};
+
+export const adminRefundPayment = async (req, res) => {
+  try {
+    const { error, value } = refundBodySchema.validate(req.body || {});
+    if (error) return res.status(400).json({ success: false, message: error.details[0].message });
+    const result = await refundPayment({ paymentId: req.params.id, adminId: req.user.id, reason: value.reason || null });
+    return res.json({
+      success: true,
+      message: "Refund completed",
+      data: {
+        payment_id: result.payment.id,
+        status: result.payment.status,
+        refund_type: result.payment.refund_type,
+        refunded_amount: result.payment.refunded_amount,
+        access_after: result.entitlement,
+        already_processed: result.alreadyProcessed,
+      },
+    });
+  } catch (error) {
+    console.error("adminRefundPayment:", error.message);
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Refund failed", code: error.code });
+  }
+};
+
+const landingPage = (title, message) => `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f5f7fb;margin:0}
+.c{background:#fff;padding:32px;border-radius:16px;max-width:360px;text-align:center;box-shadow:0 4px 24px #0001}h1{font-size:20px}p{color:#555}</style></head>
+<body><div class="c"><h1>${title}</h1><p>${message}</p></div></body></html>`;
+
+export const paymentReturnPage = (_req, res) =>
+  res.type("html").send(landingPage("Payment received", "Go back to the Testiva app and tap \"I've paid\" to unlock your plan."));
+
+export const paymentCancelPage = (_req, res) =>
+  res.type("html").send(landingPage("Payment cancelled", "No charge was made. You can return to the Testiva app."));
 
 export const getMyEntitlements = async (req, res) => {
   try {
     const user = await findUserById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ success: false, message: "User not found" });
-    }
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
     const subscription = resolveSubscription(user);
-    const unlocked = resolveUnlockedExam(user);
     return res.json({
       success: true,
       data: {
         plan: subscription,
         subscription,
         preference: user.preference,
-        unlocked_exam: unlocked,
+        unlocked_exam: resolveUnlockedExam(user),
         status: subscription === "free" ? "inactive" : "active",
         renews_at: null,
         app_base: appBaseUrl(),
       },
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ success: false, message: "Failed" });
   }
 };
 
-// L6 — student invoice / payment history from payment_events
 export const listMyInvoices = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
-    const offset = (page - 1) * limit;
-    const { items, total } = await listPaymentEventsForUser(req.user.id, {
-      limit,
-      offset,
-    });
-    const invoices = items.map((row) => ({
-      id: row.id,
-      plan: row.plan,
-      subscription: row.subscription,
-      unlocked_exam: row.unlocked_exam,
-      amount_total: row.amount_total,
-      currency: row.currency,
-      status: row.status,
-      stripe_session_id: row.stripe_session_id,
-      created_at: row.created_at,
-    }));
+    const { items, total } = await listPaymentEventsForUser(req.user.id, { limit, offset: (page - 1) * limit });
     return res.json({
       success: true,
       data: {
-        items: invoices,
-        meta: {
-          page,
-          limit,
-          total,
-          total_pages: Math.ceil(total / limit) || 1,
-        },
+        items: items.map((r) => ({
+          id: r.id,
+          reference_id: r.reference_id,
+          plan: r.plan,
+          subscription: r.subscription,
+          unlocked_exam: r.unlocked_exam,
+          amount_total: r.amount_total,
+          currency: r.currency,
+          status: r.status,
+          refunded_amount: r.refunded_amount || 0,
+          refund_type: r.refund_type,
+          refunded_at: r.refunded_at,
+          created_at: r.created_at,
+        })),
+        meta: { page, limit, total, total_pages: Math.ceil(total / limit) || 1 },
       },
     });
   } catch (error) {
-    console.error("listMyInvoices:", error);
+    console.error("listMyInvoices:", error.message);
     return res.status(500).json({ success: false, message: "Failed to load invoices" });
   }
 };

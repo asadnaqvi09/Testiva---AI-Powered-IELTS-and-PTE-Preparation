@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/widgets/app_theme.dart';
 import 'package:intl/intl.dart';
@@ -68,14 +69,60 @@ class _PaymentHistorySectionState extends State<PaymentHistorySection> {
     }
   }
 
+  /// Server amounts are always in paisa (integer minor units).
+  String _money(num paisa, String currency) {
+    final major = paisa / 100;
+    final text = major == major.roundToDouble()
+        ? major.toStringAsFixed(0)
+        : major.toStringAsFixed(2);
+    return '$currency $text';
+  }
+
   String _formatAmount(Map<String, dynamic> row) {
     final amount = row['amount_total'];
     final currency = (row['currency'] ?? 'pkr').toString().toUpperCase();
-    if (amount is num) {
-      final major = amount >= 1000 ? amount / 100 : amount;
-      return '$currency ${major.toStringAsFixed(0)}';
-    }
+    if (amount is num) return _money(amount, currency);
     return currency;
+  }
+
+  String _planLabel(Map<String, dynamic> row) {
+    switch ((row['plan'] ?? '').toString()) {
+      case 'basic_ielts':
+        return 'Basic IELTS';
+      case 'basic_pte':
+        return 'Basic PTE';
+      case 'premium':
+        return 'Premium (IELTS + PTE)';
+      default:
+        return (row['plan'] ?? row['subscription'] ?? 'Plan').toString();
+    }
+  }
+
+  String _statusLabel(Map<String, dynamic> row) {
+    final currency = (row['currency'] ?? 'pkr').toString().toUpperCase();
+    final refunded = row['refunded_amount'];
+    switch ((row['status'] ?? '').toString()) {
+      case 'completed':
+        return 'Paid';
+      case 'refunding':
+        return 'Refund in progress';
+      case 'refunded':
+        return 'Refunded';
+      case 'partially_refunded':
+        return refunded is num && refunded > 0
+            ? 'Half refunded (${_money(refunded, currency)})'
+            : 'Half refunded';
+      default:
+        return (row['status'] ?? '').toString();
+    }
+  }
+
+  Future<void> _copyReference(String ref) async {
+    await Clipboard.setData(ClipboardData(text: ref));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Reference ID copied')),
+    );
   }
 
   String _formatDate(dynamic raw) {
@@ -149,9 +196,9 @@ class _PaymentHistorySectionState extends State<PaymentHistorySection> {
               )
             else
               ..._items.map((row) {
-                final plan = (row['plan'] ?? row['subscription'] ?? 'Plan')
-                    .toString();
-                final status = (row['status'] ?? '').toString();
+                final plan = _planLabel(row);
+                final status = _statusLabel(row);
+                final reference = (row['reference_id'] ?? '').toString();
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Row(
@@ -176,6 +223,32 @@ class _PaymentHistorySectionState extends State<PaymentHistorySection> {
                                 color: AppTheme.secondaryText(context),
                               ),
                             ),
+                            if (reference.isNotEmpty)
+                              InkWell(
+                                onTap: () => _copyReference(reference),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Ref: $reference',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTheme.secondaryText(context),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.copy,
+                                        size: 12,
+                                        color: AppTheme.secondaryText(context),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -204,6 +277,14 @@ class _PaymentHistorySectionState extends State<PaymentHistorySection> {
                   ),
                 );
               }),
+            const SizedBox(height: 4),
+            Text(
+              'Refunds: email us your name, registered email and Reference ID. Full refund within 15 days of payment, half refund within 90 days.',
+              style: TextStyle(
+                fontSize: 11,
+                color: AppTheme.secondaryText(context),
+              ),
+            ),
           ],
         ),
       ),

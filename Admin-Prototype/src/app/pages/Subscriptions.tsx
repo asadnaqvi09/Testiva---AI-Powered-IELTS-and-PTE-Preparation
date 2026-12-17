@@ -1,13 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { CreditCard, TrendingUp, Users, Unlock, Receipt } from 'lucide-react';
+import { CreditCard, TrendingUp, Users, Unlock, Receipt, Undo2 } from 'lucide-react';
 import {
   getDashboardStats,
   getPaymentPlansAPI,
   getPaymentEventsAPI,
+  getRefundPreviewAPI,
+  refundPaymentAPI,
+  type RefundPreview,
 } from '../services/api';
 import { toast } from 'sonner';
 import { EmptyState, PageLoader, PageHeader, StatCard } from '../components/shared';
 import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
 
 const PLAN_COLORS: Record<string, string> = {
   basic: '#007BFF',
@@ -34,20 +46,36 @@ type PaymentEventRow = {
   amount_total: number | null;
   currency: string | null;
   status: string;
-  stripe_session_id: string;
+  provider?: string | null;
+  reference_id?: string | null;
+  stripe_session_id?: string | null;
+  refunded_amount?: number | null;
+  refund_type?: string | null;
   created_at: string;
+};
+
+const STATUS_LABEL: Record<string, { text: string; color: string }> = {
+  completed: { text: 'Paid', color: '#28A745' },
+  refunding: { text: 'Refunding…', color: '#F59E0B' },
+  refunded: { text: 'Refunded', color: '#DC3545' },
+  partially_refunded: { text: 'Half refunded', color: '#F59E0B' },
 };
 
 function formatAmount(amount: number | null, currency: string | null) {
   if (amount == null) return '—';
   const major = amount / 100;
-  return `${currency || 'PKR'} ${major.toLocaleString()}`;
+  return `${currency || 'PKR'} ${major.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
 export function Subscriptions() {
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState<PlanCard[]>([]);
-  const [stripeOk, setStripeOk] = useState(false);
+  const [payOk, setPayOk] = useState(false);
+  const [refundTarget, setRefundTarget] = useState<RefundPreview | null>(null);
+  const [refundLoadingId, setRefundLoadingId] = useState<string | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+  const [refundVerified, setRefundVerified] = useState(false);
+  const [refundBusy, setRefundBusy] = useState(false);
   const [events, setEvents] = useState<PaymentEventRow[]>([]);
   const [eventsMeta, setEventsMeta] = useState({ page: 1, total: 0, total_pages: 1 });
   const [dbMetrics, setDbMetrics] = useState({
@@ -76,6 +104,48 @@ export function Subscriptions() {
     }
   }
 
+  async function openRefund(id: string) {
+    try {
+      setRefundLoadingId(id);
+      const res = await getRefundPreviewAPI(id);
+      setRefundReason('');
+      setRefundVerified(false);
+      setRefundTarget(res.data);
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not load refund details.');
+    } finally {
+      setRefundLoadingId(null);
+    }
+  }
+
+  async function confirmRefund() {
+    if (!refundTarget) return;
+    try {
+      setRefundBusy(true);
+      const res = await refundPaymentAPI(refundTarget.payment_id, refundReason.trim());
+      const kind = res.data.refund_type === 'full' ? 'Full' : 'Half';
+      toast.success(`${kind} refund completed (${(res.data.refunded_amount / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })} PKR).`);
+      setRefundTarget(null);
+      await loadEvents(eventsMeta.page);
+      const statsRes = await getDashboardStats().catch(() => null);
+      if (statsRes?.success && statsRes.data) {
+        setDbMetrics({
+          totalUsers: parseInt(statsRes.data.total_users || '0', 10),
+          freeUsers: parseInt(statsRes.data.free_users || '0', 10),
+          basicUsers: parseInt(statsRes.data.basic_users || '0', 10),
+          premiumUsers: parseInt(statsRes.data.premium_users || '0', 10),
+          unlockedIelts: parseInt(statsRes.data.unlocked_ielts || '0', 10),
+          unlockedPte: parseInt(statsRes.data.unlocked_pte || '0', 10),
+          unlockedBoth: parseInt(statsRes.data.unlocked_both || '0', 10),
+        });
+      }
+    } catch (e: any) {
+      toast.error(e?.message || 'Refund failed.');
+    } finally {
+      setRefundBusy(false);
+    }
+  }
+
   useEffect(() => {
     async function load() {
       try {
@@ -101,7 +171,7 @@ export function Subscriptions() {
 
         if (plansRes?.success && Array.isArray(plansRes.data)) {
           setPlans(plansRes.data);
-          setStripeOk(!!plansRes.stripe_configured);
+          setPayOk(!!plansRes.safepay_configured);
         } else {
           toast.error('Could not load payment plans.');
         }
@@ -126,7 +196,7 @@ export function Subscriptions() {
     <div className="space-y-5 max-w-7xl mx-auto">
       <PageHeader
         title="Subscriptions"
-        subtitle="Live tier counts, plans, and Stripe payment event ledger"
+        subtitle="Live tier counts, plans, and Safepay payment ledger with refunds"
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -158,7 +228,7 @@ export function Subscriptions() {
             <div key={plan.plan} className="bg-white rounded-xl border p-5 shadow-sm" style={{ borderColor: '#E5E7EB' }}>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="font-semibold" style={{ color: '#1A1A1A' }}>{plan.label}</h3>
-                <span className="text-sm font-bold" style={{ color }}>{plan.price_label}/mo</span>
+                <span className="text-sm font-bold" style={{ color }}>{plan.price_label} <span className="text-xs font-normal text-gray-400">one-time</span></span>
               </div>
               <p className="text-sm text-gray-600">{plan.desc || `${plan.subscription} plan`}</p>
               <p className="text-xs text-gray-400 mt-2">Unlocks: {plan.unlocked_exam}</p>
@@ -171,7 +241,7 @@ export function Subscriptions() {
         <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
           <div>
             <h2 className="font-semibold" style={{ color: '#1A1A1A' }}>Payment event log</h2>
-            <p className="text-xs text-gray-500 mt-0.5">{eventsMeta.total} events · Stripe Checkout ledger</p>
+            <p className="text-xs text-gray-500 mt-0.5">{eventsMeta.total} payments · Safepay ledger (full refund within 15 days, half after)</p>
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -202,22 +272,23 @@ export function Subscriptions() {
             <thead>
               <tr className="text-xs uppercase text-gray-400 border-b" style={{ borderColor: '#E5E7EB' }}>
                 <th className="py-2 pr-3 font-semibold">User</th>
+                <th className="py-2 pr-3 font-semibold">Reference ID</th>
                 <th className="py-2 pr-3 font-semibold">Plan</th>
                 <th className="py-2 pr-3 font-semibold">Amount</th>
                 <th className="py-2 pr-3 font-semibold">Status</th>
-                <th className="py-2 pr-3 font-semibold">Session</th>
-                <th className="py-2 font-semibold">Date</th>
+                <th className="py-2 pr-3 font-semibold">Date</th>
+                <th className="py-2 font-semibold">Action</th>
               </tr>
             </thead>
             <tbody>
               {events.length === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <EmptyState
                       compact
                       icon={<Receipt size={24} />}
                       title="No payment events yet"
-                      description="Stripe Checkout events will appear here once students subscribe."
+                      description="Safepay payments will appear here once students subscribe."
                     />
                   </td>
                 </tr>
@@ -230,14 +301,44 @@ export function Subscriptions() {
                       </div>
                       <div className="text-xs text-gray-400 truncate max-w-[160px]">{ev.email || ''}</div>
                     </td>
-                    <td className="py-2.5 pr-3">{ev.plan}</td>
-                    <td className="py-2.5 pr-3">{formatAmount(ev.amount_total, ev.currency)}</td>
-                    <td className="py-2.5 pr-3">{ev.status}</td>
-                    <td className="py-2.5 pr-3 font-mono text-xs text-gray-500">
-                      {(ev.stripe_session_id || '').slice(0, 14)}…
+                    <td className="py-2.5 pr-3 font-mono text-xs text-gray-600">
+                      {ev.reference_id || (ev.stripe_session_id ? `legacy ${ev.stripe_session_id.slice(0, 10)}…` : '—')}
                     </td>
-                    <td className="py-2.5 text-xs text-gray-500 whitespace-nowrap">
+                    <td className="py-2.5 pr-3">{ev.plan}</td>
+                    <td className="py-2.5 pr-3">
+                      {formatAmount(ev.amount_total, ev.currency)}
+                      {ev.refunded_amount ? (
+                        <div className="text-xs text-gray-400">
+                          refunded {formatAmount(ev.refunded_amount, ev.currency)}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span
+                        className="text-xs font-semibold"
+                        style={{ color: (STATUS_LABEL[ev.status] || { color: '#6C757D' }).color }}
+                      >
+                        {(STATUS_LABEL[ev.status] || { text: ev.status }).text}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-xs text-gray-500 whitespace-nowrap">
                       {ev.created_at ? new Date(ev.created_at).toLocaleString() : '—'}
+                    </td>
+                    <td className="py-2.5">
+                      {ev.status === 'completed' && ev.provider === 'safepay' ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={refundLoadingId === ev.id}
+                          onClick={() => openRefund(ev.id)}
+                        >
+                          <Undo2 size={14} className="mr-1" />
+                          Refund
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-gray-300">—</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -249,10 +350,84 @@ export function Subscriptions() {
 
       <div className="bg-white rounded-xl border p-5 shadow-sm" style={{ borderColor: '#E5E7EB' }}>
         <p className="text-sm text-gray-600">
-          Stripe Checkout is {stripeOk ? 'configured' : 'not configured'} on the backend.
+          Safepay payments are {payOk ? 'configured' : 'not configured'} on the backend.
           Change a user’s plan and unlocked exam from the Users page.
         </p>
       </div>
+
+      <Dialog open={!!refundTarget} onOpenChange={(open) => { if (!open && !refundBusy) setRefundTarget(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Refund payment</DialogTitle>
+            <DialogDescription>
+              Check the student’s email request against the details below before refunding.
+            </DialogDescription>
+          </DialogHeader>
+          {refundTarget && (
+            <div className="space-y-3 text-sm">
+              <div className="grid grid-cols-[130px_1fr] gap-y-1.5 gap-x-3">
+                <span className="text-gray-500">Student</span>
+                <span className="font-medium">{refundTarget.user.full_name || '—'}</span>
+                <span className="text-gray-500">Email</span>
+                <span>{refundTarget.user.email || '—'}</span>
+                <span className="text-gray-500">Reference ID</span>
+                <span className="font-mono">{refundTarget.reference_id || '—'}</span>
+                <span className="text-gray-500">Plan</span>
+                <span>{refundTarget.plan}</span>
+                <span className="text-gray-500">Paid</span>
+                <span>{refundTarget.amount_label} on {new Date(refundTarget.paid_at).toLocaleString()}</span>
+                <span className="text-gray-500">Days elapsed</span>
+                <span>{refundTarget.days_elapsed}</span>
+              </div>
+
+              {refundTarget.eligible ? (
+                <div className="rounded-lg border p-3" style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }}>
+                  <p className="font-semibold">
+                    {refundTarget.refund_type === 'full' ? 'Full refund' : 'Half refund'}: {refundTarget.refund_amount_label}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">{refundTarget.access_effect}</p>
+                </div>
+              ) : (
+                <div className="rounded-lg border p-3 text-red-600" style={{ borderColor: '#FCA5A5', background: '#FEF2F2' }}>
+                  {refundTarget.blocked_reason || 'This payment cannot be refunded automatically.'}
+                </div>
+              )}
+
+              {refundTarget.eligible && (
+                <>
+                  <Textarea
+                    placeholder="Reason / note (optional)"
+                    value={refundReason}
+                    maxLength={500}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                  />
+                  <label className="flex items-start gap-2 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={refundVerified}
+                      onChange={(e) => setRefundVerified(e.target.checked)}
+                    />
+                    <span>I checked the student’s email, name and Reference ID match this payment.</span>
+                  </label>
+                </>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={refundBusy} onClick={() => setRefundTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!refundTarget?.eligible || !refundVerified || refundBusy}
+              onClick={confirmRefund}
+            >
+              {refundBusy ? 'Refunding…' : 'Confirm refund'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

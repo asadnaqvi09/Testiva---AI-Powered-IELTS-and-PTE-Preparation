@@ -51,7 +51,7 @@ class _PremiumModalState extends State<PremiumModal> {
   String _selectedPlan = 'basic_ielts';
   bool _loading = false;
   bool _loadingPlans = true;
-  bool _stripeConfigured = true;
+  bool _paymentsConfigured = true;
   String? _pendingSessionId;
   String? _error;
   List<_PlanOption> _plans = List.of(_fallbackPlans);
@@ -81,9 +81,8 @@ class _PremiumModalState extends State<PremiumModal> {
       final response = await ApiService.get('/payments/plans');
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode == 200 && body['success'] == true) {
-        // clean and optimized code — surface Stripe readiness for demos
-        final configured = body['stripe_configured'];
-        if (configured is bool) _stripeConfigured = configured;
+        final configured = body['safepay_configured'];
+        if (configured is bool) _paymentsConfigured = configured;
 
         final raw = body['data'];
         if (raw is List && raw.isNotEmpty) {
@@ -107,9 +106,8 @@ class _PremiumModalState extends State<PremiumModal> {
               _plans = parsed;
               _selectedPlan = parsed.first.keyName;
               _loadingPlans = false;
-              if (!_stripeConfigured) {
-                _error =
-                    'Stripe key missing in Backend .env (STRIPE_SECRET_KEY).';
+              if (!_paymentsConfigured) {
+                _error = 'Payments are not available right now.';
               }
             });
             return;
@@ -122,8 +120,8 @@ class _PremiumModalState extends State<PremiumModal> {
     if (mounted) {
       setState(() {
         _loadingPlans = false;
-        if (!_stripeConfigured) {
-          _error = 'Stripe key missing in Backend .env (STRIPE_SECRET_KEY).';
+        if (!_paymentsConfigured) {
+          _error = 'Payments are not available right now.';
         }
       });
     }
@@ -142,8 +140,8 @@ class _PremiumModalState extends State<PremiumModal> {
       if (response.statusCode != 200 || body['success'] != true) {
         setState(() {
           _error = body['message']?.toString() ??
-              'Unable to start checkout. Check Stripe config.';
-          _stripeConfigured = response.statusCode != 503;
+              'Unable to start checkout. Please try again.';
+          _paymentsConfigured = response.statusCode != 503;
         });
         return;
       }
@@ -158,7 +156,7 @@ class _PremiumModalState extends State<PremiumModal> {
       final launched =
           await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched) {
-        setState(() => _error = 'Could not open Stripe Checkout');
+        setState(() => _error = 'Could not open the payment page');
         return;
       }
       if (!mounted) return;
@@ -197,7 +195,9 @@ class _PremiumModalState extends State<PremiumModal> {
     setState(() => _loading = true);
     try {
       final response =
-          await ApiService.get('/payments/confirm?session_id=$sessionId');
+          await ApiService.get(
+        '/payments/confirm?session_id=${Uri.encodeQueryComponent(sessionId)}',
+      );
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode == 200 && body['success'] == true) {
         final userMap = body['user'] is Map
@@ -235,7 +235,7 @@ class _PremiumModalState extends State<PremiumModal> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
+      height: MediaQuery.of(context).size.height * 0.82,
       decoration: BoxDecoration(
         color: AppTheme.dialogBg(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
@@ -265,8 +265,16 @@ class _PremiumModalState extends State<PremiumModal> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Pay for IELTS, PTE, or both. Free users can also be upgraded manually in DB for testing.',
+            'One-time payment for IELTS, PTE, or both. No subscription or auto-renewal.',
             style: TextStyle(color: AppTheme.secondaryText(context)),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Refund policy: full refund within 15 days of payment, half refund within 90 days. Request it by email with your Reference ID (see Profile > Payment History).',
+            style: TextStyle(
+              fontSize: 12,
+              color: AppTheme.secondaryText(context),
+            ),
           ),
           const SizedBox(height: 20),
           if (_loadingPlans)
@@ -298,7 +306,7 @@ class _PremiumModalState extends State<PremiumModal> {
             width: double.infinity,
             height: 52,
             child: ElevatedButton(
-              onPressed: _loading || _loadingPlans || !_stripeConfigured
+              onPressed: _loading || _loadingPlans || !_paymentsConfigured
                   ? null
                   : _startCheckout,
               style: ElevatedButton.styleFrom(
@@ -318,7 +326,7 @@ class _PremiumModalState extends State<PremiumModal> {
                       ),
                     )
                   : const Text(
-                      'Continue with Stripe',
+                      'Continue to payment',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
             ),

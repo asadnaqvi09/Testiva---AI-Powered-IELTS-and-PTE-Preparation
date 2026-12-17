@@ -270,7 +270,7 @@ const BASE = resolveApiBase();
         subscription: string;
         desc?: string;
       }>;
-      stripe_configured?: boolean;
+      safepay_configured?: boolean;
     }>('/payments/plans');
   }
 
@@ -299,12 +299,64 @@ const BASE = resolveApiBase();
           amount_total: number | null;
           currency: string | null;
           status: string;
-          stripe_session_id: string;
+          stripe_session_id?: string | null;
+          provider?: string | null;
+          reference_id?: string | null;
+          refunded_amount?: number | null;
+          refund_type?: string | null;
+          refunded_at?: string | null;
           created_at: string;
         }>;
         meta: { page: number; limit: number; total: number; total_pages: number };
       };
     }>(`/admin/payment-events${qs ? `?${qs}` : ''}`);
+  }
+
+  export type RefundPreview = {
+    payment_id: string;
+    reference_id: string | null;
+    user: { id: string | null; full_name?: string; email?: string };
+    plan: string;
+    provider: string | null;
+    status: string;
+    amount_total: number | null;
+    amount_label: string;
+    currency: string | null;
+    paid_at: string;
+    days_elapsed: number;
+    refundable_online: boolean;
+    eligible: boolean;
+    refund_type: 'full' | 'half' | null;
+    refund_amount: number;
+    refund_amount_label: string;
+    access_effect: string | null;
+    blocked_reason: string | null;
+  };
+
+  /** Refund modal data: who, when, how many days, Full/Half amount, access effect. */
+  export async function getRefundPreviewAPI(paymentId: string) {
+    return apiFetch<{ success: boolean; data: RefundPreview }>(
+      `/payments/admin/${encodeURIComponent(paymentId)}/refund-preview`,
+    );
+  }
+
+  /** Executes the refund (Full or Half is decided by the server from the payment date). */
+  export async function refundPaymentAPI(paymentId: string, reason?: string) {
+    return apiFetch<{
+      success: boolean;
+      message?: string;
+      data: {
+        payment_id: string;
+        status: string;
+        refund_type: string;
+        refunded_amount: number;
+        access_after: { subscription: string; unlocked_exam: string | null } | null;
+        already_processed: boolean;
+      };
+    }>(`/payments/admin/${encodeURIComponent(paymentId)}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason || '' }),
+    });
   }
 
   /** L4 — Bull sync-tests queue depth */

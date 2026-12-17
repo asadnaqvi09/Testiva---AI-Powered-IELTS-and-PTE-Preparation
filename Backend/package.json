@@ -19,6 +19,7 @@
   "type": "module",
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
+    "@sfpy/node-core": "^0.4.0",
     "bcrypt": "^6.0.0",
     "bonjour-service": "^1.4.4",
     "bull": "4.16.5",
