@@ -1,5 +1,5 @@
-import jwt from "jsonwebtoken";
-import { redisClient } from "../config/redis.js";
+import { verifyAccessToken } from "../utils/jwt.js";
+import { isAccessRevoked } from "../utils/tokenRevocation.js";
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -11,24 +11,13 @@ export const authenticate = async (req, res, next) => {
       });
     }
     const token = authHeader.split(" ")[1];
-    let isBlacklisted = null;
-    try {
-      isBlacklisted = await Promise.race([
-        redisClient.get(`bl:${token}`),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("redis timeout")), 500),
-        ),
-      ]);
-    } catch {
-      isBlacklisted = null;
-    }
-    if (isBlacklisted) {
+    const decoded = verifyAccessToken(token);
+    if (await isAccessRevoked(token, decoded)) {
       return res.status(401).json({
         success: false,
         message: "Token revoked",
       });
     }
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.token = token;
     req.user = {
       id: decoded.id,

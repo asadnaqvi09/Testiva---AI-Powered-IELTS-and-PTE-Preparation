@@ -10,9 +10,9 @@ export const getSafepayConfig = (env = process.env) => {
   return {
     mode,
     host: HOSTS[mode],
-    publicKey: env.SAFEPAY_PUBLIC_API_KEY || "",
+    publicKey: env.SAFEPAY_API_KEY || "",
     secretKey: env.SAFEPAY_SECRET_KEY || "",
-    webhookSecret: env.SAFEPAY_WEBHOOK_SECRET || "",
+    webhookSecret: env.SAFEPAY_WEB_HOOK || "",
   };
 };
 

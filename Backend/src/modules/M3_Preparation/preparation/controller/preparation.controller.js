@@ -158,7 +158,8 @@ export const getPrepLessons = async (req, res) => {
         const preparations = await prepModel.getAllPreparations(
             activeTestType,
             value.section,
-            value.search
+            value.search,
+            role !== "admin"
         );
         // lessons_count / pdf_count let the app show real numbers on the module cards
         const counts = await prepModel.getPrepCounts(preparations.map((p) => p.id));
@@ -196,6 +197,9 @@ export const getPrepDetails = async (req, res) => {
             return res.status(404).json({ success: false, message: "User not found" });
         }
         if (accessUser.role !== "admin") {
+            if (String(fullPrep.status).toLowerCase() !== "published") {
+                return res.status(404).json({ success: false, message: "Preparation not found" });
+            }
             if (!accessUser.allowedExamTypes.length) {
                 return res.status(403).json({ success: false, message: "Please set your track preference first." });
             }

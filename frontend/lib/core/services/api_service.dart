@@ -51,9 +51,6 @@ class ApiService {
 
 
   static const _blockedPrefillEmails = {
-    'ragesr56@gmail.com',
-    'abdulwasaybaloch5@gmail.com',
-    'mawbsds@gmail.com',
     'freeuser@example.com',
     'premiumuser@example.com',
   };
@@ -155,9 +152,21 @@ class ApiService {
     return headers;
   }
 
-  static Future<bool> _tryRefreshToken() async {
+  // Refresh tokens rotate, so concurrent 401s must share one refresh call.
+  static Future<bool>? _refreshInFlight;
+  // True only when the server explicitly rejected the refresh token (not a timeout / 5xx).
+  static bool _refreshRejected = false;
+
+  static Future<bool> _tryRefreshToken() =>
+      _refreshInFlight ??= _doRefreshToken().whenComplete(() => _refreshInFlight = null);
+
+  static Future<bool> _doRefreshToken() async {
+    _refreshRejected = false;
     final refresh = await getRefreshToken();
-    if (refresh == null || refresh.isEmpty) return false;
+    if (refresh == null || refresh.isEmpty) {
+      _refreshRejected = true;
+      return false;
+    }
     try {
       final url = Uri.parse('$baseUrl/auth/refresh-token');
       final response = await http
@@ -167,7 +176,10 @@ class ApiService {
             body: jsonEncode({'refreshToken': refresh}),
           )
           .timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return false;
+      if (response.statusCode != 200) {
+        _refreshRejected = response.statusCode == 401 || response.statusCode == 403;
+        return false;
+      }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       if (data['success'] != true) return false;
       unawaited(ApiOriginResolver.persistCurrentBase());
@@ -262,7 +274,7 @@ class ApiService {
           skipAuthRetry: skipAuthRetry,
         );
       }
-      await clearAuthSession();
+      if (_refreshRejected) await clearAuthSession();
     }
     if (response.statusCode > 0 && response.statusCode < 500) {
       unawaited(ApiOriginResolver.persistCurrentBase());

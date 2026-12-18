@@ -60,7 +60,12 @@ const BASE = resolveApiBase();
         headers['Authorization'] = `Bearer ${getAccessToken()}`;
         const retryRes = await fetch(`${BASE}${endpoint}`, { ...options, headers });
         const retryText = await retryRes.text();
-        const retryData = retryText ? JSON.parse(retryText) : {};
+        let retryData: any = {};
+        try {
+          retryData = retryText ? JSON.parse(retryText) : {};
+        } catch {
+          throw new Error(`Backend returned invalid JSON (status ${retryRes.status}).`);
+        }
         if (!retryRes.ok) throw { status: retryRes.status, ...retryData };
         return retryData as T;
       }
@@ -86,7 +91,14 @@ const BASE = resolveApiBase();
     return data as T;
   }
 
-  async function tryRefreshToken(): Promise<boolean> {
+  // Refresh tokens rotate, so parallel 401s must share one refresh call or the losers log the admin out.
+  let refreshInFlight: Promise<boolean> | null = null;
+  function tryRefreshToken(): Promise<boolean> {
+    refreshInFlight ??= doRefreshToken().finally(() => { refreshInFlight = null; });
+    return refreshInFlight;
+  }
+
+  async function doRefreshToken(): Promise<boolean> {
     const refresh = getRefreshToken();
     if (!refresh) return false;
     try {

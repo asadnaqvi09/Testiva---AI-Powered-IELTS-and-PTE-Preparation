@@ -26,6 +26,7 @@ import {
   hashOTP,
 } from "../../../../utils/helpers.js";
 import { redisClient } from "../../../../config/redis.js";
+import { markTokenVersion } from "../../../../utils/tokenRevocation.js";
 import bcrypt from "bcrypt";
 
 const hashOtpValue = async (otp) => hashOTP(String(otp));
@@ -180,67 +181,7 @@ export const loginUser = async (req, res) => {
   } catch (error) {
     console.log("Error In Login Controller : ", error.message);
 
-    const isDbError =
-      error.code === 'XX000' ||
-      error.code === 'ENOTFOUND' ||
-      error.code === 'ECONNREFUSED' ||
-      (error.message && error.message.includes('tenant/user'));
-
-    // Fallback mode for demo accounts if DB is offline/paused
-    const demoUsers = {
-      'abdulwasaybaloch5@gmail.com': {
-        id: 'demo-user-1',
-        full_name: 'Wasay (Demo Free)',
-        email: 'abdulwasaybaloch5@gmail.com',
-        role: 'user',
-        subscription: 'free',
-        preference: 'IELTS',
-      },
-      'mawbsds@gmail.com': {
-        id: 'demo-user-2',
-        full_name: 'Maw (Demo Premium)',
-        email: 'mawbsds@gmail.com',
-        role: 'user',
-        subscription: 'premium',
-        preference: 'PTE',
-      },
-      'ragesr56@gmail.com': {
-        id: 'demo-user-3',
-        full_name: 'Admin User',
-        email: 'ragesr56@gmail.com',
-        role: 'admin',
-        subscription: 'premium',
-        preference: 'IELTS',
-      },
-    };
-
-    const reqEmail = (req.body.email || '').toLowerCase().trim();
-    if (isDbError && demoUsers[reqEmail]) {
-      const demoUser = demoUsers[reqEmail];
-      const accessToken = generateAccessToken({
-        id: demoUser.id,
-        role: demoUser.role,
-        subscription: demoUser.subscription,
-        tokenVersion: 1,
-        preference: demoUser.preference,
-      });
-      const refreshToken = generateRefreshToken(demoUser.id);
-      return res.json({
-        success: true,
-        accessToken,
-        refreshToken,
-        expiresIn: '15m',
-        user: demoUser,
-        isDemoFallback: true,
-        message: 'Logged in via Demo Fallback Mode (Database Offline)',
-      });
-    }
-
-    const failureMessage = isDbError
-      ? 'Database connection failed. Please restore Supabase database or check .env settings.'
-      : (error.message || 'Login failed');
-
-    return res.status(500).json({ success: false, message: failureMessage });
+    return res.status(500).json({ success: false, message: "Login failed" });
   }
 };
 
@@ -463,7 +404,8 @@ export const refreshAccessToken = async (req, res) => {
     });
   } catch (error) {
     console.error("Refresh failed:", error.message);
-    return res.status(401).json({ success: false, message: "Refresh failed" });
+    // 500, not 401: clients clear the session on 401, and an infra error must not log users out.
+    return res.status(500).json({ success: false, message: "Refresh failed" });
   }
 };
 
@@ -528,12 +470,14 @@ export const resetPassword = async (req, res) => {
         .json({ success: false, message: "OTP not verified" });
     }
     const password_hash = await hashPassword(new_password);
-    await client.query(
+    const bumped = await client.query(
       `UPDATE users 
        SET password_hash=$1, token_version = token_version + 1, updated_at=NOW() 
-       WHERE email=$2`,
+       WHERE email=$2
+       RETURNING id, token_version`,
       [password_hash, email],
     );
+    if (bumped.rows[0]) await markTokenVersion(bumped.rows[0].id, bumped.rows[0].token_version);
     await client.query(
       `DELETE FROM temp_users WHERE email=$1 AND type='reset'`,
       [email],
@@ -705,10 +649,11 @@ export const logoutAllUserDevices = async (req, res) => {
   try {
     const userId = req.user.id;
     await deleteAllUserTokens(userId);
-    await pool.query(
-      `UPDATE users SET token_version = token_version + 1 WHERE id=$1`,
+    const bumped = await pool.query(
+      `UPDATE users SET token_version = token_version + 1 WHERE id=$1 RETURNING token_version`,
       [userId],
     );
+    await markTokenVersion(userId, bumped.rows[0].token_version);
     await blacklistAccessToken(req.token);
     return res.json({ success: true, message: "Logged out all devices" });
   } catch {

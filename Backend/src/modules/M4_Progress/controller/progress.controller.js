@@ -62,6 +62,16 @@ export const submitTest = async (req, res) => {
   try {
     const { error, value } = submitFullTestSchema.validate(req.body);
     if (error) return res.status(400).json({ success: false, message: error.details[0].message });
+    const qIds = [...new Set(value.responses.map((r) => r.question_id))];
+    const owned = await pool.query(
+      `SELECT COUNT(*)::INT AS n FROM questions q
+       JOIN test_sections s ON s.id = q.section_id
+       WHERE s.test_id = $1::uuid AND q.id = ANY($2::uuid[])`,
+      [value.test_id, qIds],
+    );
+    if (owned.rows[0].n !== qIds.length) {
+      return res.status(400).json({ success: false, message: "Responses contain questions that do not belong to this test" });
+    }
     if (value.is_offline) {
       // Plan 5: durable attempt row + real attempt_id (avoids uploaded limbo)
       const dedupeKey = `${userId}:${value.test_id}:${new Date(value.client_started_at).toISOString()}`;
@@ -226,11 +236,12 @@ export const submitTest = async (req, res) => {
 
       let finalStatus = "completed";
       let finalSyncStatus = "synced";
-      let writingScore = value.writing_score ?? computed.writing_score;
-      let speakingScore = value.speaking_score ?? computed.speaking_score;
-      let readingScore = value.reading_score ?? computed.reading_score;
-      let listeningScore = value.listening_score ?? computed.listening_score;
-      let overallBand = value.overall_band_score ?? computed.overall_band_score;
+      // Scores are server-graded only; client-sent *_score fields are ignored (forgeable).
+      let writingScore = computed.writing_score;
+      let speakingScore = computed.speaking_score;
+      let readingScore = computed.reading_score;
+      let listeningScore = computed.listening_score;
+      let overallBand = computed.overall_band_score;
       let globalFeedback = value.feedback ?? "Evaluation completed.";
       if (hasSubjectiveSection) {
         // attempt_status_enum: in_progress | completed | synced — "pending" is sync_status only

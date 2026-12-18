@@ -29,6 +29,12 @@ class ApiOriginResolver {
       return;
     }
 
+    // Release builds must use --dart-define=API_BASE (HTTPS); never probe the LAN with credentials.
+    if (kReleaseMode) {
+      AppConfig.applyResolved(AppConfig.defaultLanApi, 'default');
+      return;
+    }
+
     if (!force) {
       final cached = await _loadCachedBase();
       if (cached != null && await pingHealth(cached)) {

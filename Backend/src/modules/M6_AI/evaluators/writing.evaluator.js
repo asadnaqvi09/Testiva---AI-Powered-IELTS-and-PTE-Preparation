@@ -111,7 +111,7 @@ export const evaluateWriting = async (
     if (!isMultipartOptions.skipScoreUpdate) {
       await progressModel
         .updateAttemptScores(attemptId, {
-          status: "failed",
+          status: "completed", // attempt_status_enum has no "failed"; a stuck in_progress row blocks the next submit
           feedback: "AI Evaluation failed. Please contact support.",
         })
         .catch((err) =>

@@ -1,4 +1,5 @@
-import jwt from "jsonwebtoken";
+import { verifyAccessToken } from "../../../utils/jwt.js";
+import { isAccessRevoked } from "../../../utils/tokenRevocation.js";
 import { resolveUserRooms } from "../services/socketRoom.service.js";
 import { emitOnlineCount } from "./event.engine.js";
 import {
@@ -14,11 +15,12 @@ const PING_INTERVAL = 20000;
 export const registerConnectionSocket = (io) => {
   const community = io.of("/community");
 
-  community.use((socket, next) => {
+  community.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(" ")[1];
       if (!token) return next(new Error("UNAUTHORIZED"));
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = verifyAccessToken(token);
+      if (await isAccessRevoked(token, decoded)) return next(new Error("UNAUTHORIZED"));
       socket.user = {
         id: decoded.id,
         role: decoded.role,

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router';
-import { Eye, EyeOff, GraduationCap, AlertCircle, X, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, AlertCircle, X, CheckCircle2, Mail, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { forgotPasswordAPI, verifyOtpAPI, resetPasswordAPI, resendOtpAPI } from '../services/api';
 import { toast } from 'sonner';
@@ -137,7 +137,6 @@ export function Login() {
 
   // This is a comment: hardcoded quick-fill disabled outside DEV (security)
   const fillCredential = (type: 'admin') => {
-    // if (type === 'admin') { setEmail('ragesr56@gmail.com'); setPassword('TestFlow12345@sk'); }
     if (!import.meta.env.DEV) {
       setError('Quick fill is disabled outside development.');
       return;
@@ -149,10 +148,23 @@ export function Login() {
     setError('');
   };
 
+  const inputCls =
+    'w-full py-2.5 rounded-lg border border-gray-200 bg-gray-50 text-sm text-[#1A1A1A] transition focus:outline-none focus:bg-white focus:border-[#007BFF] focus:ring-2 focus:ring-blue-200';
+  const modalBtnCls =
+    'w-full py-2.5 rounded-lg text-white text-sm font-medium cursor-pointer bg-[#007BFF] hover:opacity-90 active:scale-[0.98] transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed';
+
+  const highlights = [
+    'Manage tests, mocks and lessons',
+    'Moderate the community with AI',
+    'Track users and subscriptions',
+  ];
+
   return (
-    <div className="min-h-screen flex" style={{ background: '#F5F7FA' }}>
-      <div className="hidden lg:flex flex-col justify-between w-96 p-10 text-white" style={{ background: 'linear-gradient(135deg, #1A1A2E 0%, #007BFF 100%)' }}>
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen flex bg-[#F5F7FA]">
+      <div className="relative overflow-hidden hidden lg:flex flex-col justify-between w-[440px] p-10 text-white bg-gradient-to-br from-[#1A1A2E] to-[#007BFF]">
+        <div aria-hidden className="absolute -right-24 -bottom-24 w-72 h-72 rounded-full bg-white/5" />
+        <div aria-hidden className="absolute -right-8 top-1/3 w-40 h-40 rounded-full bg-white/5" />
+        <div className="relative flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
             <GraduationCap size={22} className="text-white" />
           </div>
@@ -161,52 +173,35 @@ export function Login() {
             <p className="text-xs text-blue-200">AI-Powered IELTS & PTE Preparation</p>
           </div>
         </div>
-        <div>
-          <h2 className="text-3xl font-bold mb-4 leading-snug">Manage. Teach.<br />Empower.</h2>
-          <p className="text-blue-100 text-sm leading-relaxed">A powerful admin dashboard for IELTS & PTE test preparation. Manage content, users, and analytics with ease.</p>
+        <div className="relative">
+          <h2 className="text-4xl font-bold mb-4 leading-tight">Manage. Teach.<br />Empower.</h2>
+          <p className="text-blue-100 text-sm leading-relaxed max-w-xs">One place to run your IELTS & PTE platform: content, users, community and subscriptions.</p>
         </div>
-        <div className="space-y-3">
-          <div className="flex items-center gap-3 bg-white/10 rounded-lg p-3">
-            <CheckCircle2 size={16} className="text-green-300 flex-shrink-0" />
-            <p className="text-sm text-blue-100">Real-time API testing</p>
-          </div>
-          <div className="flex items-center gap-3 bg-white/10 rounded-lg p-3">
-            <CheckCircle2 size={16} className="text-green-300 flex-shrink-0" />
-            <p className="text-sm text-blue-100">AI-powered content & moderation</p>
-          </div>
-          <div className="flex items-center gap-3 bg-white/10 rounded-lg p-3">
-            <CheckCircle2 size={16} className="text-green-300 flex-shrink-0" />
-            <p className="text-sm text-blue-100">Live backend sync</p>
-          </div>
-        </div>
+        <ul className="relative space-y-3">
+          {highlights.map((text) => (
+            <li key={text} className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-lg p-3">
+              <CheckCircle2 size={16} className="text-green-300 flex-shrink-0" />
+              <span className="text-sm text-blue-50">{text}</span>
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div className="flex-1 flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-md">
           <div className="lg:hidden flex items-center gap-2 mb-8">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: '#007BFF' }}>
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-[#007BFF]">
               <GraduationCap size={18} className="text-white" />
             </div>
-            <span className="font-bold text-lg" style={{ color: '#1A1A1A' }}>Testiva Admin</span>
+            <span className="font-bold text-lg text-[#1A1A1A]">Testiva Admin</span>
           </div>
 
-          <div className="bg-white rounded-2xl shadow-lg p-8 border" style={{ borderColor: '#E5E7EB' }}>
-            <h1 className="font-bold mb-1" style={{ color: '#1A1A1A', fontSize: '24px' }}>Welcome back</h1>
+          <div className="bg-white rounded-2xl shadow-lg p-8 border border-gray-200">
+            <h1 className="font-bold mb-1 text-2xl text-[#1A1A1A]">Welcome back</h1>
             <p className="text-sm text-gray-500 mb-6">Sign in to your admin account</p>
 
-            {/* This is a comment: quick-fill only shown in Vite DEV */}
-            {import.meta.env.DEV && (
-              <div className="mb-5">
-                <p className="text-xs text-gray-400 mb-2 font-medium">QUICK FILL (DEV)</p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => fillCredential('admin')} className="text-xs px-2.5 py-1.5 rounded-lg border transition-colors duration-200 hover:border-blue-400 hover:text-blue-600 cursor-pointer active:scale-[0.98]" style={{ borderColor: '#E5E7EB', color: '#6B7280' }}>Admin Account</button>
-                </div>
-                <p className="text-xs text-gray-400 mt-1.5">Set VITE_DEV_ADMIN_EMAIL / VITE_DEV_ADMIN_PASSWORD in .env</p>
-              </div>
-            )}
-
             {error && (
-              <div className="flex items-center gap-2 px-4 py-3 rounded-lg mb-4 text-sm" style={{ background: '#DC354515', color: '#DC3545', border: '1px solid #DC354530' }}>
+              <div role="alert" className="flex items-center gap-2 px-4 py-3 rounded-lg mb-4 text-sm bg-red-50 text-[#DC3545] border border-red-200">
                 <AlertCircle size={16} className="flex-shrink-0" />
                 {error}
               </div>
@@ -214,42 +209,54 @@ export function Login() {
 
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1.5" style={{ color: '#1A1A1A' }}>Email</label>
-                <input
-                  type="text"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="admin@example.com"
-                  className="w-full px-4 py-2.5 rounded-lg border text-sm transition-colors focus:outline-none focus:border-blue-400"
-                  style={{ borderColor: '#E5E7EB', background: '#F9FAFB', color: '#1A1A1A' }}
-                />
+                <label htmlFor="login-email" className="block text-sm font-medium mb-1.5 text-[#1A1A1A]">Email</label>
+                <div className="relative">
+                  <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <input
+                    id="login-email"
+                    type="email"
+                    autoComplete="username"
+                    autoFocus
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="admin@example.com"
+                    className={`${inputCls} pl-10 pr-4`}
+                  />
+                </div>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1.5" style={{ color: '#1A1A1A' }}>Password</label>
+                <label htmlFor="login-password" className="block text-sm font-medium mb-1.5 text-[#1A1A1A]">Password</label>
                 <div className="relative">
+                  <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                   <input
+                    id="login-password"
                     type={showPass ? 'text' : 'password'}
+                    autoComplete="current-password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full px-4 py-2.5 pr-10 rounded-lg border text-sm transition-colors focus:outline-none focus:border-blue-400"
-                    style={{ borderColor: '#E5E7EB', background: '#F9FAFB', color: '#1A1A1A' }}
+                    className={`${inputCls} pl-10 pr-10`}
                   />
-                  <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer transition-colors duration-200">
+                  <button
+                    type="button"
+                    onClick={() => setShowPass(!showPass)}
+                    aria-label={showPass ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPass}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer transition-colors duration-200"
+                  >
                     {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
               <div className="flex justify-end">
-                <button type="button" onClick={() => { setShowForgot(true); setForgotStep('email'); }} className="text-sm font-medium cursor-pointer hover:opacity-80 transition-opacity duration-200" style={{ color: '#007BFF' }}>
+                <button type="button" onClick={() => { setShowForgot(true); setForgotStep('email'); }} className="text-sm font-medium cursor-pointer text-[#007BFF] hover:opacity-80 transition-opacity duration-200">
                   Forgot password?
                 </button>
               </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-lg text-white font-semibold text-sm transition-all duration-200 hover:opacity-90 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                style={{ background: '#007BFF' }}
+                className="w-full py-3 rounded-lg text-white font-semibold text-sm bg-[#007BFF] shadow-md shadow-blue-500/25 transition-all duration-200 hover:opacity-90 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {loading ? (
                   <>
@@ -259,47 +266,63 @@ export function Login() {
                 ) : 'Login'}
               </button>
             </form>
+
+            {/* Dev-only helper, muted and below the form so it does not push the real form down */}
+            {import.meta.env.DEV && (
+              <div className="mt-5 pt-4 border-t border-dashed border-gray-200 flex flex-wrap items-center gap-2 text-xs text-gray-400">
+                <span className="font-medium">DEV</span>
+                <button type="button" onClick={() => fillCredential('admin')} className="px-2 py-1 rounded-md border border-gray-200 text-gray-500 hover:border-blue-400 hover:text-blue-600 cursor-pointer transition-colors duration-200">
+                  Quick fill admin
+                </button>
+                <span>uses VITE_DEV_ADMIN_EMAIL / _PASSWORD</span>
+              </div>
+            )}
           </div>
 
           <p className="text-center text-xs text-gray-400 mt-4">
-            Testiva Admin · AI-Powered IELTS & PTE Preparation · FYP 2026
+            Testiva Admin · AI-Powered IELTS & PTE Preparation
           </p>
         </div>
       </div>
 
       {showForgot && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm">
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onKeyDown={e => { if (e.key === 'Escape') resetForgot(); }}
+        >
+          <div role="dialog" aria-modal="true" aria-labelledby="forgot-title" className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold" style={{ color: '#1A1A1A' }}>Reset Password</h3>
-              <button type="button" onClick={resetForgot} className="text-gray-400 hover:text-gray-600 cursor-pointer p-1 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+              <h3 id="forgot-title" className="font-semibold text-[#1A1A1A]">Reset Password</h3>
+              <button type="button" onClick={resetForgot} aria-label="Close" className="text-gray-400 hover:text-gray-600 cursor-pointer p-1 rounded-lg hover:bg-gray-100 transition-colors duration-200">
                 <X size={18} />
               </button>
             </div>
 
             {forgotError && (
-              <p className="text-sm text-red-600 mb-3">{forgotError}</p>
+              <p role="alert" className="text-sm text-red-600 mb-3">{forgotError}</p>
             )}
 
             {forgotStep === 'done' ? (
               <div className="text-center py-4">
-                <CheckCircle2 size={40} className="mx-auto mb-3" style={{ color: '#28A745' }} />
-                <p className="font-medium text-sm" style={{ color: '#1A1A1A' }}>Password updated</p>
+                <CheckCircle2 size={40} className="mx-auto mb-3 text-[#28A745]" />
+                <p className="font-medium text-sm text-[#1A1A1A]">Password updated</p>
                 <p className="text-xs text-gray-400 mt-1">You can sign in with your new password.</p>
-                <button type="button" onClick={resetForgot} className="mt-4 text-sm font-medium cursor-pointer hover:opacity-80 transition-opacity duration-200" style={{ color: '#007BFF' }}>Close</button>
+                <button type="button" onClick={resetForgot} className="mt-4 text-sm font-medium cursor-pointer text-[#007BFF] hover:opacity-80 transition-opacity duration-200">Close</button>
               </div>
             ) : forgotStep === 'email' ? (
               <form onSubmit={handleForgotSendOtp} className="space-y-4">
                 <p className="text-sm text-gray-500">Enter your admin email. We will send a one-time OTP.</p>
                 <input
                   type="email"
+                  autoFocus
+                  autoComplete="email"
+                  aria-label="Admin email"
                   value={forgotEmail}
                   onChange={e => setForgotEmail(e.target.value)}
                   placeholder="admin@example.com"
-                  className="w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none"
-                  style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }}
+                  className={`${inputCls} px-4`}
                 />
-                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium cursor-pointer hover:opacity-90 active:scale-[0.98] transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: '#007BFF' }}>
+                <button type="submit" disabled={forgotLoading} className={modalBtnCls}>
                   {forgotLoading ? 'Sending…' : 'Send OTP'}
                 </button>
               </form>
@@ -308,16 +331,19 @@ export function Login() {
                 <p className="text-sm text-gray-500">Enter the OTP sent to {forgotEmail}</p>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoFocus
+                  autoComplete="one-time-code"
+                  aria-label="One-time code"
                   value={forgotOtp}
                   onChange={e => setForgotOtp(e.target.value)}
                   placeholder="4-digit OTP"
-                  className="w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none"
-                  style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }}
+                  className={`${inputCls} px-4`}
                 />
-                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium cursor-pointer hover:opacity-90 active:scale-[0.98] transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: '#007BFF' }}>
+                <button type="submit" disabled={forgotLoading} className={modalBtnCls}>
                   {forgotLoading ? 'Verifying…' : 'Verify OTP'}
                 </button>
-                <button type="button" onClick={handleResendOtp} disabled={forgotLoading} className="w-full text-sm cursor-pointer hover:opacity-80 transition-opacity duration-200 disabled:opacity-50 disabled:cursor-not-allowed" style={{ color: '#007BFF' }}>
+                <button type="button" onClick={handleResendOtp} disabled={forgotLoading} className="w-full text-sm cursor-pointer text-[#007BFF] hover:opacity-80 transition-opacity duration-200 disabled:opacity-50 disabled:cursor-not-allowed">
                   Resend OTP
                 </button>
               </form>
@@ -326,13 +352,15 @@ export function Login() {
                 <p className="text-sm text-gray-500">Choose a new password</p>
                 <input
                   type="password"
+                  autoFocus
+                  autoComplete="new-password"
+                  aria-label="New password"
                   value={forgotPassword}
                   onChange={e => setForgotPassword(e.target.value)}
                   placeholder="New password"
-                  className="w-full px-4 py-2.5 rounded-lg border text-sm focus:outline-none"
-                  style={{ borderColor: '#E5E7EB', background: '#F9FAFB' }}
+                  className={`${inputCls} px-4`}
                 />
-                <button type="submit" disabled={forgotLoading} className="w-full py-2.5 rounded-lg text-white text-sm font-medium cursor-pointer hover:opacity-90 active:scale-[0.98] transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: '#007BFF' }}>
+                <button type="submit" disabled={forgotLoading} className={modalBtnCls}>
                   {forgotLoading ? 'Saving…' : 'Reset password'}
                 </button>
               </form>

@@ -128,7 +128,9 @@ export const getPostsPaginated = async ({ topicTag, filter, search, limit, offse
     conditions.push('p.is_flagged = FALSE');
   }
   if (search) {
-    conditions.push(`(u.full_name ILIKE $${i} OR u.email ILIKE $${i} OR p.topic_tag::TEXT ILIKE $${i})`);
+    // Student feed (applyViewerFilters) must not expose or match other users' emails.
+    const emailMatch = applyViewerFilters ? '' : ` OR u.email ILIKE $${i}`;
+    conditions.push(`(u.full_name ILIKE $${i}${emailMatch} OR p.topic_tag::TEXT ILIKE $${i})`);
     params.push(`%${search}%`);
     i++;
   }
@@ -143,7 +145,7 @@ export const getPostsPaginated = async ({ topicTag, filter, search, limit, offse
       `SELECT p.id, p.user_id, p.topic_tag, p.title, p.content, p.image_url,
               p.is_flagged, p.flagged_by, p.flag_reason, p.pinned_at, p.edited_at,
               p.created_at, p.updated_at,
-              u.full_name, u.avatar_url, u.email,
+              u.full_name, u.avatar_url, ${applyViewerFilters ? 'NULL::text' : 'u.email'} AS email,
               COUNT(DISTINCT pl.user_id)::INT AS like_count,
               COUNT(DISTINCT c.id)::INT        AS comment_count,
               COUNT(DISTINCT ps.id)::INT       AS share_count,

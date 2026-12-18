@@ -64,6 +64,13 @@ syncQueue.process(async (job) => {
   const isOnlineAsyncHook = job.data.isOnlineAsyncHook || false;
   let attemptId = job.data.attemptId || null;
   const client = await pool.connect();
+  let released = false;
+  const releaseClient = () => {
+    if (!released) {
+      released = true;
+      client.release();
+    }
+  };
   try {
     // Plan 5: second-precision match + row lock to avoid duplicate offline creates
     await client.query("BEGIN");
@@ -86,7 +93,7 @@ syncQueue.process(async (job) => {
     if (attemptRecord && attemptRecord.sync_status === 'synced') {
       await client.query("COMMIT");
       console.log(`[IDEMPOTENCY ALERT]: Attempt ${attemptRecord.id} already processed and synced. Skipping duplicate worker processing.`);
-      client.release();
+      releaseClient();
       return { success: true, attemptId: attemptRecord.id, status: "already_synced" };
     }
     if (!attemptRecord && !isOnlineAsyncHook) {
@@ -124,11 +131,12 @@ syncQueue.process(async (job) => {
       await Progress.finalizeAttempt(
         attemptId,
         {
-          overall_band_score: testData.overall_band_score ?? computed.overall_band_score,
-          reading_score: testData.reading_score ?? computed.reading_score,
-          listening_score: testData.listening_score ?? computed.listening_score,
-          writing_score: testData.writing_score ?? computed.writing_score,
-          speaking_score: testData.speaking_score ?? computed.speaking_score,
+          // Server-graded only; client-sent scores are forgeable.
+          overall_band_score: computed.overall_band_score,
+          reading_score: computed.reading_score,
+          listening_score: computed.listening_score,
+          writing_score: computed.writing_score,
+          speaking_score: computed.speaking_score,
           feedback: "Offline data synchronized. Running AI Evaluators...",
           client_completed_at: testData.client_completed_at,
           // attempt_status_enum has no "pending"; keep AI wait as in_progress + sync pending
@@ -143,7 +151,7 @@ syncQueue.process(async (job) => {
       await client.query("COMMIT");
       console.log(`[RESUMING WORKER]: Processing AI pipelines for attempt scope id: ${attemptId}`);
     }
-    client.release();
+    releaseClient();
     const responses = await Progress.getAttemptResponses(attemptId);
     const testMeta = await Progress.getAttemptById(attemptId);
     const scoreMeta = await Progress.getAttemptScoreMeta(attemptId);
@@ -360,12 +368,10 @@ syncQueue.process(async (job) => {
       feedback: cumulativeFeedback.join("\n\n") || "Test data compiled and synchronized successfully by Testiva AI.",
       status: "completed",
     });
-    const finalClient = await pool.connect();
-    await finalClient.query(
+    await pool.query(
       "UPDATE test_attempts SET sync_status = 'synced', status = 'completed', updated_at = NOW() WHERE id = $1::uuid", 
       [attemptId]
     );
-    finalClient.release();
     await Progress.updateUserStats(userId);
     await cacheDelByPrefix(`test:mobile:${userId}:`);
 
@@ -388,15 +394,13 @@ syncQueue.process(async (job) => {
 
   } catch (error) {
     try {
-      if (client && client.processID) {
+      if (!released) {
         await client.query("ROLLBACK");
       }
     } catch (e) {}
     console.error(`[WORKER RUNTIME CRASH]: Job failed for user ${userId}: `, error);
     throw error;
   } finally {
-    if (client && client.processID) {
-      client.release();
-    }
+    releaseClient();
   }
 });

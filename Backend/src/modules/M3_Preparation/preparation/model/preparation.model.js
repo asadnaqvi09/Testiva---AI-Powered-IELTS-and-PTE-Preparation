@@ -61,10 +61,11 @@ export const getFullPrepByID = async (id) => {
     };
 };
 
-export const getAllPreparations = async (test_type, section, search) => {
+export const getAllPreparations = async (test_type, section, search, publishedOnly = false) => {
     let query = `SELECT id, title, test_type, section, summary, status, created_at, updated_at 
                  FROM preparations WHERE 1=1`;
     const params = [];
+    if (publishedOnly) query += ` AND LOWER(status) = 'published'`;
     if (test_type) {
         params.push(test_type);
         query += ` AND test_type = $${params.length}`;

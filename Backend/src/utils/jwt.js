@@ -16,7 +16,16 @@ export const generateRefreshToken = (userId, tokenVersion = 0) => {
 };
 
 export const verifyRefreshToken = (token) => {
-  return jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+  const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+  // Only refresh tokens carry tokenId; stops an access token being replayed here if secrets match.
+  if (!decoded.tokenId) throw new Error("Not a refresh token");
+  return decoded;
+};
+
+export const verifyAccessToken = (token) => {
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  if (decoded.tokenId || !decoded.id) throw new Error("Not an access token");
+  return decoded;
 };
 
 /** Seconds until JWT exp (min 1). Falls back to 900s if exp missing. */

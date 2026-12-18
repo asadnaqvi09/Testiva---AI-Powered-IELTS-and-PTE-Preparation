@@ -1,5 +1,6 @@
 import pool from "../../config/db.js";
 import bcrypt from "bcrypt";
+import { markTokenVersion } from "../../utils/tokenRevocation.js";
 
 const USER_FIELDS = `id,full_name,email,bio,avatar_url,role,subscription,preference,unlocked_exam,auth_provider,is_email_verified,token_version,last_login_at,created_at,updated_at,theme,notif_prefs`;
 
@@ -142,6 +143,7 @@ export const updateUserPassword = async (id, data) => {
       [hash, id]
     );
     await client.query("COMMIT");
+    await markTokenVersion(id, result.rows[0].token_version);
     return result.rows[0];
   } catch (e) {
     await client.query("ROLLBACK");
@@ -375,6 +377,7 @@ export const incrementTokenVersion = async (id) => {
      WHERE id=$1 RETURNING token_version`,
     [id]
   );
+  if (result.rows[0]) await markTokenVersion(id, result.rows[0].token_version);
   return result.rows[0] || null;
 };
 
