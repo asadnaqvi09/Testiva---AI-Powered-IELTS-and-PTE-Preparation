@@ -18,7 +18,7 @@ import '../../../../data/models/community_post_model.dart';
 import 'widgets/community_post_card.dart';
 import 'widgets/community_filter_chips.dart';
 import 'flagged_posts_screen.dart';
-import 'blocked_users_sheet.dart';
+import 'widgets/blocked_users_sheet.dart';
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
