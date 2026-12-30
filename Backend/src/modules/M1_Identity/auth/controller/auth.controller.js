@@ -109,7 +109,7 @@ export const registerUser = async (req, res) => {
   } catch (error) {
     console.log("Error In Register Controller : ", error.message);
     const msg = String(error.message || "");
-    const isEmailFail = /Could not send OTP|SMTP|email/i.test(msg);
+    const isEmailFail = /Could not send OTP|email/i.test(msg);
     return res.status(500).json({
       success: false,
       message: isEmailFail ? STUDENT_OTP_SEND_FAILED : "Registration failed",
@@ -440,7 +440,7 @@ export const forgotPassword = async (req, res) => {
   } catch (error) {
     console.log("Error In Forgot Password Controller : ", error.message);
     const msg = String(error.message || "");
-    const isEmailFail = /Could not send OTP|SMTP|email/i.test(msg);
+    const isEmailFail = /Could not send OTP|email/i.test(msg);
     return res.status(500).json({
       success: false,
       message: isEmailFail ? STUDENT_OTP_SEND_FAILED : "Request failed",

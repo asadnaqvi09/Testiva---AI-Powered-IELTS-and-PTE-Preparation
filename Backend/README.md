@@ -60,7 +60,9 @@ The backend leverages a robust Node.js stack with the following core dependencie
 | **Security**         | `helmet`, `bcrypt`, `jsonwebtoken` | HTTP headers security, password hashing, and stateless API authentication.                 |
 | **File Handling**    | `multer`, `sharp`, `cloudinary`    | Processing multipart form data, image optimization, and cloud storage for media assets.    |
 | **Validation**       | `joi`                              | Strict schema validation for incoming API payloads.                                        |
-| **Emails**           | `nodemailer`                       | Sending transactional emails (verification, password resets).                              |
+| **Emails**           | Brevo REST API via native `fetch()` | Sending transactional emails (verification, password resets, and notifications).           |
+
+Configure `BREVO_API_KEY` and the verified `BREVO_SENDER_EMAIL` in the backend environment. `BREVO_SENDER_NAME` is optional and defaults to `Testiva`. `ALLOW_DEV_OTP=true` only enables the OTP development fallback when `NODE_ENV=development` and Brevo configuration is missing or authentication returns HTTP 401/403.
 
 ---
 

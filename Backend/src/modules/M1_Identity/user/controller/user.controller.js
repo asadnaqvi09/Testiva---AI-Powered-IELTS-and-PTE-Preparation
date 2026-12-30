@@ -169,7 +169,7 @@ export const requestPreferenceChangeController = async (req,res)=> {
     }
     const adminQuery = await pool.query("SELECT id, email FROM users WHERE role = 'admin' LIMIT 1");
     const adminUser = adminQuery.rows[0];
-    const adminEmailAddress = adminUser ? adminUser.email : process.env.EMAIL_USER;
+    const adminEmailAddress = adminUser ? adminUser.email : process.env.ADMIN_EMAIL;
     await sendPreferenceChangeEmail({
       adminEmail: adminEmailAddress,
       userName: user.full_name,

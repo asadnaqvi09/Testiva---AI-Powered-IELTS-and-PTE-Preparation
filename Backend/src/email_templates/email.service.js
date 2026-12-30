@@ -1,75 +1,31 @@
-import nodemailer from 'nodemailer';
 import { registerOtpTemplate } from './templates/registerOTP.js';
 import { resetOtpTemplate } from './templates/resetOTP.js';
 import { postFlaggedTemplate } from './templates/postFlagged.js';
 import { preferenceChangeRequestTemplate } from './templates/preferenceChangeRequest.js';
 
-// Operator config only (Backend/.env) — never student-facing / never hardcode in the app:
-//   EMAIL_USER = full Gmail address (or SMTP_USER)
-//   EMAIL_PASS = 16-character Gmail App Password (or SMTP_PASS) — not your normal password
-//   ALLOW_DEV_OTP = true  (optional FYP fallback ONLY when SMTP fails; omit for real email)
-// Optional: SMTP_HOST (default smtp.gmail.com), SMTP_PORT (default 587)
-// Spaces in App Passwords are stripped. Students only ever see a generic send-failed message.
-
+const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const OTP_SEND_FAILED_MESSAGE = 'Could not send OTP. Please try again.';
 
-let transporter = null;
-let transporterFingerprint = '';
-
-const getSmtpCredentials = () => {
-  const user = String(process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
-  const pass = String(process.env.SMTP_PASS || process.env.EMAIL_PASS || '')
-    .trim()
-    .replace(/\s+/g, '');
-  return { user, pass };
-};
-
-/** Intentional FYP/demo fallback only — does NOT auto-enable just because NODE_ENV=development. */
 const isDevOtpFallbackEnabled = () =>
+  process.env.NODE_ENV === 'development' &&
   String(process.env.ALLOW_DEV_OTP || '').trim().toLowerCase() === 'true';
 
-const isSmtpAuthFailure = (error) => {
-  if (!error) return false;
-  const smtpCode = error.responseCode || error.code;
-  const smtpMessage = String(error.message || '');
-  return (
-    error.code === 'EAUTH' ||
-    error.code === 'SMTP_CONFIG' ||
-    Number(smtpCode) === 535 ||
-    smtpMessage.includes('535') ||
-    /Invalid login|BadCredentials|Username and Password not accepted/i.test(smtpMessage)
-  );
-};
+const isOtpFallbackError = (error) =>
+  error?.code === 'BREVO_CONFIG' ||
+  [401, 403].includes(Number(error?.status));
 
-const getTransporter = () => {
-  const { user, pass } = getSmtpCredentials();
-  if (!user || !pass) {
-    console.error(
-      '[EMAIL] Missing SMTP credentials. Set EMAIL_USER (full Gmail address) and EMAIL_PASS (16-character Gmail App Password, no spaces) in Backend/.env. SMTP_USER / SMTP_PASS are accepted as aliases. OTP emails will not be sent.',
-    );
-    return null;
+const getBrevoConfig = () => {
+  const apiKey = String(process.env.BREVO_API_KEY || '').trim();
+  const senderEmail = String(process.env.BREVO_SENDER_EMAIL || '').trim();
+  const senderName = String(process.env.BREVO_SENDER_NAME || '').trim() || 'Testiva';
+
+  if (!apiKey || !senderEmail) {
+    const error = new Error('Brevo email configuration is missing');
+    error.code = 'BREVO_CONFIG';
+    throw error;
   }
 
-  const host = String(process.env.SMTP_HOST || 'smtp.gmail.com').trim() || 'smtp.gmail.com';
-  const port = Number.parseInt(process.env.SMTP_PORT || '587', 10) || 587;
-  const secure = port === 465;
-  const fingerprint = `${host}:${port}:${secure}:${user}:${pass.length}`;
-
-  if (transporter && transporterFingerprint === fingerprint) {
-    return transporter;
-  }
-
-  transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure,
-    auth: {
-      user,
-      pass,
-    },
-  });
-  transporterFingerprint = fingerprint;
-  return transporter;
+  return { apiKey, senderEmail, senderName };
 };
 
 const emailTemplates = {
@@ -92,19 +48,28 @@ const emailTemplates = {
 };
 
 const sendEmail = async ({ to, subject, html }) => {
-  const mailer = getTransporter();
-  if (!mailer) {
-    const err = new Error('SMTP credentials are not configured');
-    err.code = 'SMTP_CONFIG';
-    throw err;
-  }
-  const { user } = getSmtpCredentials();
-  return mailer.sendMail({
-    from: user,
-    to,
-    subject,
-    html,
+  const { apiKey, senderEmail, senderName } = getBrevoConfig();
+  const response = await fetch(BREVO_API_URL, {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'api-key': apiKey,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
   });
+
+  if (!response.ok) {
+    const error = new Error(`Brevo email request failed with status ${response.status}`);
+    error.code = [401, 403].includes(response.status) ? 'BREVO_AUTH' : 'BREVO_API';
+    error.status = response.status;
+    throw error;
+  }
 };
 
 export const sendOtpEmail = async ({ email, otp, type = 'register' }) => {
@@ -119,36 +84,15 @@ export const sendOtpEmail = async ({ email, otp, type = 'register' }) => {
       subject: emailConfig.subject,
       html,
     });
-    console.log(`[EMAIL SUCCESS] OTP email successfully sent to ${email}`);
     return { sent: true };
   } catch (error) {
-    const smtpCode = error.responseCode || error.code;
-    const smtpMessage = String(error.message || "");
-    const gmailRejectedPass = isSmtpAuthFailure(error);
-    if (gmailRejectedPass && (Number(smtpCode) === 535 || smtpMessage.includes('535') || error.code === 'EAUTH')) {
-      console.error(
-        "OTP email failed: Gmail rejected EMAIL_PASS (535). Update Backend/.env EMAIL_PASS with a new App Password and restart.",
-      );
-    } else if (error.code === "SMTP_CONFIG") {
-      console.error(
-        "[EMAIL] Missing SMTP credentials. Set EMAIL_USER and EMAIL_PASS in Backend/.env and restart.",
-      );
-    } else {
-      console.error(
-        `[EMAIL ERROR] Failed to send OTP email to ${email}:`,
-        error.message,
-      );
-    }
+    console.error('[EMAIL ERROR] Failed to send OTP email:', error.message);
 
-    if (gmailRejectedPass && isDevOtpFallbackEnabled()) {
-      console.warn(
-        `[EMAIL] SMTP failed for ${email}; returning DEV OTP because ALLOW_DEV_OTP=true. Fix EMAIL_PASS (Gmail App Password) for real delivery.`,
-      );
-      console.log(`DEV OTP for ${email}: ${otp}`);
+    if (isDevOtpFallbackEnabled() && isOtpFallbackError(error)) {
+      console.warn('[EMAIL] Returning DEV OTP because Brevo configuration or authentication failed.');
       return { sent: false, emailSent: false, devOtp: String(otp) };
     }
 
-    // Always throw the generic student-safe message; App Password details stay in logs above.
     throw new Error(OTP_SEND_FAILED_MESSAGE);
   }
 };
