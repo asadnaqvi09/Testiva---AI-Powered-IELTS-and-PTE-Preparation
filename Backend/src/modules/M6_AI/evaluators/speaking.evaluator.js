@@ -127,12 +127,27 @@ export const evaluateSpeakingTask = async (
 
     // Step 3: pehle Groq Whisper se transcript (tez aur free), phir text se scoring
     let textOnly = Boolean(isMultipartOptions.forceTextOnly);
+    let sttSilent = false;
     if (audioUrl && !String(data.transcribedText || "").trim() && isGroqConfigured()) {
       try {
         const stt = await transcribeWithGroq(audioUrl);
-        data.transcribedText = stt.text || "No speech detected";
-        data.durationSeconds = stt.durationSeconds ?? data.durationSeconds;
-        textOnly = true; // transcript mil gaya, audio-native ki zaroorat nahi
+        const words = (stt.text || "").split(/\s+/).filter(Boolean).length;
+        console.log(
+          `[Speaking] Groq STT ok attempt=${attemptId} words=${words} dur=${stt.durationSeconds} noSpeech=${stt.noSpeechProb} conf=${stt.confidence}`,
+        );
+        // silence / hallucination check: khali audio par Whisper "Thank you." jaisa text bana deta hai
+        const veryShort = (stt.durationSeconds ?? 0) < 1.0;
+        const highNoSpeech = (stt.noSpeechProb ?? 0) >= 0.6;
+        const weakShort =
+          words <= 4 &&
+          ((stt.noSpeechProb ?? 0) >= 0.3 || (stt.confidence ?? 0) < -0.8);
+        if (!stt.text || veryShort || highNoSpeech || weakShort) {
+          sttSilent = true;
+        } else {
+          data.transcribedText = stt.text;
+          data.durationSeconds = stt.durationSeconds ?? data.durationSeconds;
+          textOnly = true; // transcript mil gaya, audio-native ki zaroorat nahi
+        }
       } catch (sttErr) {
         // Groq fail hua to sirf warning, Gemini fallback chalega
         console.warn(
@@ -140,6 +155,30 @@ export const evaluateSpeakingTask = async (
           sttErr?.message || sttErr,
         );
       }
+    }
+
+    // awaaz hi nahi thi: score mat do, user ko dobara record karne ko kaho
+    if (sttSilent) {
+      const noSpeech = {
+        overall_band_score: 0,
+        fluency_coherence_score: 0,
+        lexical_resource_score: 0,
+        grammatical_range_score: 0,
+        pronunciation_feedback: "No speech detected.",
+        improvement_tips: "No speech detected. Please re-record your answer.",
+        transcribed_text: "",
+        task_relevant: false,
+        _eval_source: "no_speech",
+        _no_speech: true,
+      };
+      console.log(`[Speaking] no_speech attempt=${attemptId}`);
+      await persistSpeakingFeedback(
+        userId,
+        attemptId,
+        noSpeech,
+        isMultipartOptions,
+      );
+      return noSpeech;
     }
 
     let feedbackJson = null;

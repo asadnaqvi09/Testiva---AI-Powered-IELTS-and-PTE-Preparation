@@ -67,7 +67,8 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
   int _focusViolations = 0;
   bool _showingFocusDialog = false;
   bool _leftWhileActive = false;
-  static const int _maxFocusViolationsBeforeForceSubmit = 3;
+  static const int _maxFocusViolationsBeforeForceSubmit = 2;
+  bool _forceSubmitting = false;
 
   @override
   void initState() {
@@ -91,10 +92,10 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_testInProgress) return;
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      if (!_leftWhileActive) {
+    if (!_testInProgress || _forceSubmitting) return;
+    if (state == AppLifecycleState.paused) {
+      // sirf asli leave (paused) gino; mic permission dialog / notification shade (inactive) nahi
+      if (!_leftWhileActive && !SpeakingRecorderWidget.micPermissionBusy) {
         _leftWhileActive = true;
         unawaited(_persistDraft());
         unawaited(_stopListeningAudio());
@@ -113,8 +114,9 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
     if (!_testInProgress || _showingFocusDialog) return;
     _showingFocusDialog = true;
     try {
+      if (!mounted) return;
       if (_focusViolations >= _maxFocusViolationsBeforeForceSubmit) {
-        if (!mounted) return;
+        _forceSubmitting = true;
         await showDialog<void>(
           context: context,
           barrierDismissible: false,
@@ -143,12 +145,11 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
             ],
           ),
         );
-        if (mounted) await _submitTest();
+        if (mounted) await _submitTest(force: true);
         return;
       }
 
-      if (!mounted) return;
-      final action = await showDialog<String>(
+      await showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
@@ -159,22 +160,13 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           content: Text(
-            _focusViolations == 1
-                ? 'Leaving the app mid-test is not allowed. '
-                    'Return to continue. After ${_maxFocusViolationsBeforeForceSubmit} leaves, '
-                    'your test will be submitted automatically.'
-                : 'Warning ${_focusViolations}/$_maxFocusViolationsBeforeForceSubmit: '
-                    'you left the test again. Return to continue, or submit now. '
-                    'One more leave will auto-submit.',
+            'Warning $_focusViolations/$_maxFocusViolationsBeforeForceSubmit: '
+            'leaving the app mid-test is not allowed. '
+            'If you leave once more, your test will be submitted automatically.',
           ),
           actions: [
-            if (_focusViolations >= 2)
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, 'submit'),
-                child: const Text('Submit now'),
-              ),
             ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, 'stay'),
+              onPressed: () => Navigator.pop(ctx),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF0066F5),
               ),
@@ -186,9 +178,6 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
           ],
         ),
       );
-      if (action == 'submit' && mounted) {
-        await _submitTest();
-      }
     } finally {
       _showingFocusDialog = false;
     }
@@ -447,7 +436,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
       return;
     }
     // Last section / singular module: auto-submit (Acelt intent).
-    unawaited(_submitTest());
+    unawaited(_submitTest(force: true));
   }
 
   void _advanceToSection(int nextSectionIndex) {
@@ -721,13 +710,14 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
     final online = await ConnectivityService.instance.checkOnline();
     if (!online) return null;
     try {
-      return await ApiService.uploadSpeakingAudio(localPath);
+      return await ApiService.uploadSpeakingAudio(localPath)
+          .timeout(const Duration(seconds: 25));
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> _submitTest() async {
+  Future<void> _submitTest({bool force = false}) async {
     if (_isSubmitting) return;
     await _stopListeningAudio();
     _countdownTimer?.cancel();
@@ -799,7 +789,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
         final hasLocal = local.isNotEmpty && File(local).existsSync();
         return url.isEmpty && !hasLocal;
       }).length;
-      if (missingSpeaking > 0 && mounted) {
+      if (missingSpeaking > 0 && !force && mounted) {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(

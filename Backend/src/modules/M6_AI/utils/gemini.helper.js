@@ -26,6 +26,17 @@ const isRetryableGeminiError = (err) => {
   );
 };
 
+// 429 par Gemini ka bataya hua retryDelay parse karo (cap 65s)
+const parseRetryDelayMs = (err) => {
+  const msg = String(err?.message || "");
+  const m = msg.match(/retry in ([\d.]+)s/i) || msg.match(/"retryDelay":"(\d+)s"/);
+  const sec = m ? Number(m[1]) : 30;
+  return Math.min(Math.ceil(sec) * 1000 + 1000, 65000);
+};
+
+// per-minute 429 par kitni baar wait karke dobara try karna hai
+const MAX_429_WAITS = 2;
+
 export const parseGeminiJson = (rawText) => {
   const clean = rawText.replace(/```json|```/gi, "").trim();
   try {
@@ -41,12 +52,12 @@ export const parseGeminiJson = (rawText) => {
 };
 
 const runGeminiWithRetry = async (content, maxAttempts) => {
-  // This is a comment: Phase B — showcase defaults to 1 attempt (no 429 retry storm)
   const attempts = maxAttempts ?? getGeminiMaxAttempts();
   if (!process.env.GEMINI_API_KEY) {
     throw new Error("Gemini key missing or invalid in Backend .env (GEMINI_API_KEY)");
   }
   let lastError;
+  let waits429 = 0;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const result = await model.generateContent(content);
@@ -55,8 +66,20 @@ const runGeminiWithRetry = async (content, maxAttempts) => {
     } catch (err) {
       lastError = normalizeGeminiError(err);
       const msg = String(err?.message || "");
-      // This is a comment: never retry hard 429 in showcase — saves free Gemini quota
-      if (msg.includes("429") && attempts <= 1) throw lastError;
+
+      // per-minute 429: retryDelay tak ruko (daily quota par wait bekar hai)
+      if (msg.includes("429") && !/PerDay/i.test(msg) && waits429 < MAX_429_WAITS) {
+        waits429 += 1;
+        const waitMs = parseRetryDelayMs(err);
+        console.warn(`[Gemini] 429, waiting ${waitMs}ms (wait ${waits429}/${MAX_429_WAITS})`);
+        await sleep(waitMs);
+        attempt -= 1; // 429 wait ko attempt count mat karo
+        continue;
+      }
+
+      // daily quota 429: retry mat karo
+      if (msg.includes("429") && /PerDay/i.test(msg)) throw lastError;
+
       if (isRetryableGeminiError(err) && attempt < attempts) {
         await sleep(1000 * attempt);
         continue;

@@ -297,6 +297,23 @@ syncQueue.process(async (job) => {
           console.warn(
             `[AI RECOVERY]: Attempt ${attemptId} speaking q ${resp.question_id} had no audio/transcript`,
           );
+          // recording hi nahi thi: score mat do, average mein bhi mat jodo
+          await Progress.updateResponseAiFeedback(
+            attemptId,
+            resp.question_id,
+            JSON.stringify({
+              type: "speaking",
+              overall_band_score: 0,
+              fluency_coherence_score: 0,
+              lexical_resource_score: 0,
+              grammatical_range_score: 0,
+              pronunciation_feedback: "No speech detected.",
+              improvement_tips: "No recording was submitted for this question.",
+              transcribed_text: "",
+              fast_path: false,
+            }),
+          ).catch(() => {});
+          return;
         }
         const fb = await speakingEvaluation.evaluateSpeakingTask(
           userId,

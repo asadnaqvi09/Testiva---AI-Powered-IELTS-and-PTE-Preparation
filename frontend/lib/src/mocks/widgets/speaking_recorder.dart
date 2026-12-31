@@ -11,6 +11,9 @@ import '../models/runtime_question.dart';
 
 /// Prep countdown → record → play back → optional re-record.
 class SpeakingRecorderWidget extends StatefulWidget {
+  /// Mic permission dialog ke dauran app-switch violation count na ho.
+  static bool micPermissionBusy = false;
+
   final RuntimeQuestion question;
   final SpeakingAnswerState? initial;
   final ValueChanged<SpeakingAnswerState> onChanged;
@@ -140,7 +143,13 @@ class _SpeakingRecorderWidgetState extends State<SpeakingRecorderWidget> {
   Future<bool> _ensureMicPermission() async {
     var status = await Permission.microphone.status;
     if (status.isGranted) return true;
-    status = await Permission.microphone.request();
+    SpeakingRecorderWidget.micPermissionBusy = true;
+    try {
+      status = await Permission.microphone.request();
+    } finally {
+      await Future.delayed(const Duration(seconds: 1));
+      SpeakingRecorderWidget.micPermissionBusy = false;
+    }
     return status.isGranted;
   }
 
