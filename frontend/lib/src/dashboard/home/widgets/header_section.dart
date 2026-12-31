@@ -98,7 +98,7 @@ class _HeaderSectionState extends State<HeaderSection> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Hello, $firstName! 👋',
+                    'Hello, $firstName!',
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 24,

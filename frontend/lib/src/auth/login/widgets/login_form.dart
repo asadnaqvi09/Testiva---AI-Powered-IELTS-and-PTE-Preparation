@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/config/api_origin_resolver.dart';
 import 'package:frontend/core/config/app_config.dart';
@@ -271,17 +272,19 @@ class _LoginFormState extends State<LoginForm> {
         ),
         const SizedBox(height: 20),
         const SocialLoginBtns(),
-        const SizedBox(height: 16),
-        DemoCredentials(
-          expanded: _showDemo,
-          onToggle: () => setState(() => _showDemo = !_showDemo),
-          onFill: (email, password) {
-            setState(() {
-              _email.text = email;
-              _pass.text = password;
-            });
-          },
-        ),
+        if (kDebugMode && const bool.fromEnvironment('SHOW_DEMO_CREDENTIALS')) ...[
+          const SizedBox(height: 16),
+          DemoCredentials(
+            expanded: _showDemo,
+            onToggle: () => setState(() => _showDemo = !_showDemo),
+            onFill: (email, password) {
+              setState(() {
+                _email.text = email;
+                _pass.text = password;
+              });
+            },
+          ),
+        ],
       ]),
     );
   }

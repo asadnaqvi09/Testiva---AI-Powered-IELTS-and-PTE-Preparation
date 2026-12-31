@@ -5,6 +5,7 @@
     <item>
         <bitmap
             android:gravity="center"
+            android:tileMode="disabled"
             android:src="@drawable/splash_logo" />
     </item>
 </layer-list>

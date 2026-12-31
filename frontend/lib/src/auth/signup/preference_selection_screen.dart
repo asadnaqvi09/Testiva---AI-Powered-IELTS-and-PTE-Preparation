@@ -139,22 +139,13 @@ class _PreferenceSelectionScreenState extends State<PreferenceSelectionScreen> {
                 const SizedBox(height: 30),
 
                 // Main Header
-                Row(
-                  children: [
-                    Text(
-                      'Choose Your Test',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        color: primaryText,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      '🎯',
-                      style: TextStyle(fontSize: 26),
-                    ),
-                  ],
+                Text(
+                  'Choose Your Test',
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    color: primaryText,
+                  ),
                 ),
                 const SizedBox(height: 8),
 
@@ -238,55 +229,7 @@ class _PreferenceSelectionScreenState extends State<PreferenceSelectionScreen> {
                   selectedColor: pteSelectedColor,
                   onTap: () => setState(() => _selectedPreference = 'PTE'),
                 ),
-                const SizedBox(height: 30),
-
-                // Info Warning Box
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF78350F).withValues(alpha: 0.15) : const Color(0xFFFFFBEB),
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: isDark ? const Color(0xFFB45309).withValues(alpha: 0.3) : const Color(0xFFFEF3C7),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.lightbulb,
-                        color: Color(0xFFD97706),
-                        size: 20,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Can I change this later?',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Yes — but changing your preference requires admin approval after your initial selection. Premium users get access to both IELTS and PTE simultaneously.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                height: 1.5,
-                                color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 32),
 
                 // Action Button
                 SizedBox(

@@ -140,11 +140,13 @@ class _ProgressCardState extends State<ProgressCard> {
                         fontFamily: 'Inter',
                         color: AppTheme.secondaryText(context),
                         fontSize: 13,
+                        height: 1.35,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 16),
               Stack(
                 alignment: Alignment.center,
                 children: [

@@ -13,7 +13,7 @@ class LoginHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isLogin ? 'Welcome Back! 👋' : 'Join Testiva ✨',
+          isLogin ? 'Welcome Back!' : 'Join Testiva',
           style: AppTypography.display(color: AppTheme.primaryText(context)),
         ),
         const SizedBox(height: 8),
