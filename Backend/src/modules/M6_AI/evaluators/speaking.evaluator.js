@@ -18,6 +18,8 @@ import {
   buildSpeakingFastPathFeedback,
   shouldUseSpeakingFastPath,
 } from "../utils/speakingScoreSanitize.js";
+import { transcribeWithGroq } from "../utils/groq.stt.js";
+import { isGroqConfigured } from "../../../config/groq.js";
 
 const persistSpeakingFeedback = async (userId, attemptId, feedbackJson, options = {}) => {
   // Mock sync uses per-question rows; skip shared ai_feedback wipe when aggregating.
@@ -79,8 +81,8 @@ const evaluateFromAudio = async (audioUrl, transcriptionData) => {
 };
 
 /**
- * Prefer Gemini multimodal audio scoring when audio URL is available;
- * fall back to STT → text path on failure (STT path retained).
+ * Step 3: pehle Groq Whisper se transcript, phir text se scoring.
+ * Groq fail ho to purana raasta (Gemini audio-native, phir Gemini STT) fallback hai.
  */
 export const evaluateSpeakingTask = async (
   userId,
@@ -123,8 +125,25 @@ export const evaluateSpeakingTask = async (
       return fast;
     }
 
+    // Step 3: pehle Groq Whisper se transcript (tez aur free), phir text se scoring
+    let textOnly = Boolean(isMultipartOptions.forceTextOnly);
+    if (audioUrl && !String(data.transcribedText || "").trim() && isGroqConfigured()) {
+      try {
+        const stt = await transcribeWithGroq(audioUrl);
+        data.transcribedText = stt.text || "No speech detected";
+        data.durationSeconds = stt.durationSeconds ?? data.durationSeconds;
+        textOnly = true; // transcript mil gaya, audio-native ki zaroorat nahi
+      } catch (sttErr) {
+        // Groq fail hua to sirf warning, Gemini fallback chalega
+        console.warn(
+          "[Speaking] Groq STT failed, Gemini fallback:",
+          sttErr?.message || sttErr,
+        );
+      }
+    }
+
     let feedbackJson = null;
-    if (audioUrl && !isMultipartOptions.forceTextOnly) {
+    if (audioUrl && !textOnly) {
       try {
         feedbackJson = await evaluateFromAudio(audioUrl, data);
       } catch (audioErr) {
@@ -144,11 +163,13 @@ export const evaluateSpeakingTask = async (
           data.durationSeconds =
             stt.durationSeconds ?? data.durationSeconds ?? 0;
         } catch (sttErr) {
-          console.warn(
+          console.error(
             "[Speaking] STT fallback failed:",
             sttErr?.message || sttErr,
           );
-          data.transcribedText = data.transcribedText || "No speech detected";
+          // Step 4: technical failure ko khamoshi mat samjho, error phenko
+          // taake fake band 1 save na ho
+          throw new Error(`STT_UNAVAILABLE: ${sttErr?.message || sttErr}`);
         }
       }
       if (!String(data.transcribedText || "").trim()) {

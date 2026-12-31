@@ -14,6 +14,24 @@ import {
 import { getSocketServer } from "../../config/socket.js";
 import { handleTestResultSyncedNotification } from "../M9_Notification/engine/notification.engine.js";
 
+// Step 5: ek waqt mein limited tasks chalao (rate limit se bachne ke liye)
+const runWithLimit = async (items, limit, worker) => {
+  let next = 0;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const item = items[next++];
+        await worker(item);
+      }
+    },
+  );
+  await Promise.all(runners);
+};
+
+// Kitne speaking sawal ek saath (env SPEAKING_AI_CONCURRENCY se badal sakte ho)
+const SPEAKING_CONCURRENCY = Number(process.env.SPEAKING_AI_CONCURRENCY) || 2;
+
 // Normalize AI feedback fields (array | object | string)
 const formatFeedbackText = (value) => {
   if (value == null) return "";
@@ -263,69 +281,68 @@ syncQueue.process(async (job) => {
       }),
     );
 
-    await Promise.all(
-      speakingJobs.map(async (resp) => {
-        if (!mockAiAllowed) {
-          await Progress.updateResponseAiFeedback(
-            attemptId,
-            resp.question_id,
-            MOCK_AI_SKIP_FEEDBACK,
-          ).catch(() => {});
-          return;
-        }
-        try {
-          const sData = resolveSpeakingInput(resp);
-          if (!sData.transcribedText && !sData.audioUrl) {
-            console.warn(
-              `[AI RECOVERY]: Attempt ${attemptId} speaking q ${resp.question_id} had no audio/transcript`,
-            );
-          }
-          const fb = await speakingEvaluation.evaluateSpeakingTask(
-            userId,
-            attemptId,
-            sData,
-            { skipScoreUpdate: true },
-          );
-          const band = Number(fb.overall_band_score) || 0;
-          if (band > 0) speakingScores.push(band);
-          const critique = formatFeedbackText(
-            fb.improvement_tips ||
-              fb.improvement_suggestions ||
-              fb.detailed_analysis,
-          );
-          cumulativeFeedback.push(`[Speaking Feedback]: ${critique}`);
-          const speakingPayload = JSON.stringify({
-            type: "speaking",
-            overall_band_score: band,
-            fluency_coherence_score: Number(fb.fluency_coherence_score) || 0,
-            lexical_resource_score: Number(fb.lexical_resource_score) || 0,
-            grammatical_range_score: Number(fb.grammatical_range_score) || 0,
-            pronunciation_feedback:
-              typeof fb.pronunciation_feedback === "string"
-                ? fb.pronunciation_feedback
-                : fb.pronunciation_feedback
-                  ? String(fb.pronunciation_feedback)
-                  : "",
-            improvement_tips: critique || `Speaking band ${band}`,
-            transcribed_text:
-              fb.transcribed_text || sData.transcribedText || "",
-            fast_path: !!fb._fast_path,
-          });
-          await Progress.updateResponseAiFeedback(
-            attemptId,
-            resp.question_id,
-            speakingPayload,
-          ).catch((e) =>
-            console.warn("[AI] per-question speaking feedback:", e.message),
-          );
-        } catch (err) {
-          console.error(
-            `[AI RECOVERY ERROR]: Attempt ID ${attemptId} Speaking Evaluation failure: `,
-            err,
+    // Step 5: speaking sawal 2-2 karke (8 ek saath bhejne se rate limit lagti thi)
+    await runWithLimit(speakingJobs, SPEAKING_CONCURRENCY, async (resp) => {
+      if (!mockAiAllowed) {
+        await Progress.updateResponseAiFeedback(
+          attemptId,
+          resp.question_id,
+          MOCK_AI_SKIP_FEEDBACK,
+        ).catch(() => {});
+        return;
+      }
+      try {
+        const sData = resolveSpeakingInput(resp);
+        if (!sData.transcribedText && !sData.audioUrl) {
+          console.warn(
+            `[AI RECOVERY]: Attempt ${attemptId} speaking q ${resp.question_id} had no audio/transcript`,
           );
         }
-      }),
-    );
+        const fb = await speakingEvaluation.evaluateSpeakingTask(
+          userId,
+          attemptId,
+          sData,
+          { skipScoreUpdate: true },
+        );
+        const band = Number(fb.overall_band_score) || 0;
+        if (band > 0) speakingScores.push(band);
+        const critique = formatFeedbackText(
+          fb.improvement_tips ||
+            fb.improvement_suggestions ||
+            fb.detailed_analysis,
+        );
+        cumulativeFeedback.push(`[Speaking Feedback]: ${critique}`);
+        const speakingPayload = JSON.stringify({
+          type: "speaking",
+          overall_band_score: band,
+          fluency_coherence_score: Number(fb.fluency_coherence_score) || 0,
+          lexical_resource_score: Number(fb.lexical_resource_score) || 0,
+          grammatical_range_score: Number(fb.grammatical_range_score) || 0,
+          pronunciation_feedback:
+            typeof fb.pronunciation_feedback === "string"
+              ? fb.pronunciation_feedback
+              : fb.pronunciation_feedback
+                ? String(fb.pronunciation_feedback)
+                : "",
+          improvement_tips: critique || `Speaking band ${band}`,
+          transcribed_text:
+            fb.transcribed_text || sData.transcribedText || "",
+          fast_path: !!fb._fast_path,
+        });
+        await Progress.updateResponseAiFeedback(
+          attemptId,
+          resp.question_id,
+          speakingPayload,
+        ).catch((e) =>
+          console.warn("[AI] per-question speaking feedback:", e.message),
+        );
+      } catch (err) {
+        console.error(
+          `[AI RECOVERY ERROR]: Attempt ID ${attemptId} Speaking Evaluation failure: `,
+          err,
+        );
+      }
+    });
     const avgOrZero = (scores) => {
       if (!scores.length) return 0;
       const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
