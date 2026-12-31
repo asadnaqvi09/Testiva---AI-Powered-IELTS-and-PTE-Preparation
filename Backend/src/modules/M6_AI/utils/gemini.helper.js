@@ -51,7 +51,9 @@ export const parseGeminiJson = (rawText) => {
   }
 };
 
-const runGeminiWithRetry = async (content, maxAttempts) => {
+const runGeminiWithRetry = async (content, maxAttempts, opts = {}) => {
+  // fallback (Groq) maujood ho to 429 par wait mat karo, foran girao
+  const maxWaits = opts.max429Waits ?? MAX_429_WAITS;
   const attempts = maxAttempts ?? getGeminiMaxAttempts();
   if (!process.env.GEMINI_API_KEY) {
     throw new Error("Gemini key missing or invalid in Backend .env (GEMINI_API_KEY)");
@@ -68,17 +70,17 @@ const runGeminiWithRetry = async (content, maxAttempts) => {
       const msg = String(err?.message || "");
 
       // per-minute 429: retryDelay tak ruko (daily quota par wait bekar hai)
-      if (msg.includes("429") && !/PerDay/i.test(msg) && waits429 < MAX_429_WAITS) {
+      if (msg.includes("429") && !/PerDay/i.test(msg) && waits429 < maxWaits) {
         waits429 += 1;
         const waitMs = parseRetryDelayMs(err);
-        console.warn(`[Gemini] 429, waiting ${waitMs}ms (wait ${waits429}/${MAX_429_WAITS})`);
+        console.warn(`[Gemini] 429, waiting ${waitMs}ms (wait ${waits429}/${maxWaits})`);
         await sleep(waitMs);
         attempt -= 1; // 429 wait ko attempt count mat karo
         continue;
       }
 
-      // daily quota 429: retry mat karo
-      if (msg.includes("429") && /PerDay/i.test(msg)) throw lastError;
+      // 429 par aage retry bekaar (daily quota, ya wait khatam / fallback maujood): foran error
+      if (msg.includes("429")) throw lastError;
 
       if (isRetryableGeminiError(err) && attempt < attempts) {
         await sleep(1000 * attempt);
@@ -90,8 +92,8 @@ const runGeminiWithRetry = async (content, maxAttempts) => {
   throw normalizeGeminiError(lastError);
 };
 
-export const generateJsonFromPrompt = async (prompt, maxAttempts) =>
-  runGeminiWithRetry(prompt, maxAttempts);
+export const generateJsonFromPrompt = async (prompt, maxAttempts, opts) =>
+  runGeminiWithRetry(prompt, maxAttempts, opts);
 
 /**
  * Multimodal Gemini call (text + inline audio/image parts).

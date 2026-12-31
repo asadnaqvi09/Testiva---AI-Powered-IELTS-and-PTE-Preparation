@@ -1,8 +1,6 @@
 import { GEMINI_MODEL_ID } from "../../../config/gemini.js";
-import {
-  generateJsonFromPrompt,
-  generateJsonFromMultimodal,
-} from "../utils/gemini.helper.js";
+import { generateJsonFromMultimodal } from "../utils/gemini.helper.js";
+import { generateScoringJson } from "../utils/llmRouter.js";
 import {
   speakingPromptTemplate,
   speakingAudioPromptTemplate,
@@ -38,7 +36,9 @@ const persistSpeakingFeedback = async (userId, attemptId, feedbackJson, options 
       }),
       improvement_suggestions: feedbackJson.improvement_tips,
       model_used:
-        feedbackJson._fast_path ? "fast_path" : GEMINI_MODEL_ID,
+        feedbackJson._fast_path
+          ? "fast_path"
+          : feedbackJson._model_used || GEMINI_MODEL_ID,
     });
 
     await progressModel.updateAttemptScores(attemptId, {
@@ -60,7 +60,8 @@ const evaluateFromTranscript = async (transcriptionData) => {
     transcriptionData.questionText || transcriptionData.question_text || "",
     transcriptionData.cueCard || transcriptionData.cue_card || "",
   );
-  const feedbackJson = await generateJsonFromPrompt(prompt);
+  // Gemini pehle, fail ho to Groq (daily quota / 429 / 503)
+  const feedbackJson = await generateScoringJson(prompt, { task: "speaking" });
   feedbackJson._eval_source = "stt_text";
   return feedbackJson;
 };

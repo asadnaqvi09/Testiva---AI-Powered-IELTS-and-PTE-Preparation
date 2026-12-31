@@ -29,7 +29,12 @@ const isRetryableGroqError = (status, message) => {
  * Time: O(1) network round-trips (maxAttempts fixed, default 2 for Phase A gentleness).
  * Space: O(1) beyond prompt + response strings.
  */
-export const generateJsonFromGroq = async (prompt, maxAttempts = 2) => {
+export const generateJsonFromGroq = async (prompt, maxAttempts = 2, options = {}) => {
+  // options: model, temperature, maxTokens, reasoningEffort, systemPrompt (defaults purane tips wale hi hain)
+  const model = options.model || GROQ_MODEL_ID;
+  const temperature = options.temperature ?? 0.5;
+  const maxTokens = options.maxTokens ?? 300;
+  const reasoningEffort = /gpt-oss/i.test(model) ? options.reasoningEffort : undefined;
   if (!isGroqConfigured()) {
     throw new Error("GROQ_API_KEY missing — use SQL tip fallback");
   }
@@ -44,14 +49,15 @@ export const generateJsonFromGroq = async (prompt, maxAttempts = 2) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: GROQ_MODEL_ID,
-          temperature: 0.5,
-          max_tokens: 300,
+          model,
+          temperature,
+          max_tokens: maxTokens,
+          ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
           response_format: { type: "json_object" },
           messages: [
             {
               role: "system",
-              content: "Return only valid JSON. No markdown.",
+              content: options.systemPrompt || "Return only valid JSON. No markdown.",
             },
             { role: "user", content: prompt },
           ],

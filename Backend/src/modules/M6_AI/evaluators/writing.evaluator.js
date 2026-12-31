@@ -1,5 +1,5 @@
 import { GEMINI_MODEL_ID } from "../../../config/gemini.js";
-import { generateJsonFromPrompt } from "../utils/gemini.helper.js";
+import { generateScoringJson } from "../utils/llmRouter.js";
 import { writingPrompt } from "../prompts/writingEvaluation.prompt.js";
 import * as aiModel from "../models/ai.model.js";
 import * as progressModel from "../../M4_Progress/models/progress.model.js";
@@ -19,7 +19,9 @@ const persistWritingScore = async (
   isMultipartOptions = {},
 ) => {
   const detailed = scored.detailed_analysis ?? {};
-  const modelUsed = scored._fast_path ? "fast_path" : GEMINI_MODEL_ID;
+  const modelUsed = scored._fast_path
+    ? "fast_path"
+    : scored._model_used || GEMINI_MODEL_ID;
 
   // Mock sync (skipScoreUpdate) stores per-question feedback on user_responses;
   // avoid wiping shared ai_feedback rows for multi-task attempts.
@@ -93,12 +95,14 @@ export const evaluateWriting = async (
       questionText,
       processedText,
     );
-    const modelJson = await generateJsonFromPrompt(prompt);
+    // Gemini pehle, fail ho to Groq (daily quota / 429 / 503)
+    const modelJson = await generateScoringJson(prompt, { task: "writing" });
     const scored = scoreWritingFromModel(modelJson, {
       examType: testType,
       wordCount,
       minWords: isMultipartOptions.minWords || 0,
     });
+    scored._model_used = modelJson._model_used;
 
     return await persistWritingScore(
       userId,

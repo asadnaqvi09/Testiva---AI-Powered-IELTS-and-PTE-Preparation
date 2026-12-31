@@ -9,7 +9,8 @@ export const model = genAI.getGenerativeModel({
   model: GEMINI_MODEL_ID,
   generationConfig: {
     responseMimeType: "application/json",
-    temperature: 0.7,
+    // scoring ke liye kam temperature (consistent bands); env se badal sakte ho
+    temperature: Number(process.env.GEMINI_TEMPERATURE) || 0.3,
     maxOutputTokens: 2000,
   },
 });
