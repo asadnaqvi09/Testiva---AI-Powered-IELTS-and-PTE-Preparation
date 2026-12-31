@@ -69,6 +69,8 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
   bool _leftWhileActive = false;
   static const int _maxFocusViolationsBeforeForceSubmit = 2;
   bool _forceSubmitting = false;
+  // submit ho chuka: ab draft dobara save nahi hona chahiye (retake fresh start ho)
+  bool _submitted = false;
 
   @override
   void initState() {
@@ -400,7 +402,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
   }
 
   Future<void> _persistDraft() async {
-    if (_questions.isEmpty || _draftKey.isEmpty) return;
+    if (_submitted || _questions.isEmpty || _draftKey.isEmpty) return;
     try {
       final userId = UserNotifier.notifier.value['id']?.toString() ?? 'local';
       await LocalDb.instance.saveInProgressDraft(
@@ -419,6 +421,8 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
 
   void _startTimer() {
     _countdownTimer?.cancel();
+    // duration 0 ho to timer shuru na karo (warna foran auto-submit ho jayega)
+    if (_remainingSeconds <= 0) return;
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_remainingSeconds > 0) {
         setState(() => _remainingSeconds--);
@@ -659,7 +663,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
       final name = _currentSection?.sectionName ?? 'Section';
       return '$name · ${_formattedTime()}';
     }
-    return _formattedTime();
+    return 'Time left: ${_formattedTime()}';
   }
 
   int _wordCount(String text) => text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
@@ -942,6 +946,10 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
     bool isOfflineSaved = false,
     Map<String, dynamic>? provisionalResult,
   }) {
+    // submit ke baad purana draft hamesha saaf (dispose us ko dobara save na kare)
+    _submitted = true;
+    _draftSaveTimer?.cancel();
+    unawaited(LocalDb.instance.clearInProgressDraft(_draftKey));
     unawaited(_stopListeningAudio());
     _countdownTimer?.cancel();
     final testId = widget.testId;
