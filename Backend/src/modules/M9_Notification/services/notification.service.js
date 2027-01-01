@@ -7,7 +7,7 @@ import { normalizeNotifPrefs } from "../../M1_Identity/user.model.js";
 
 // replaceExisting: keep ONE notification per (recipient, type, post), e.g. grouped likes.
 // An unchanged message is ignored; a changed one refreshes the same row and marks it unread.
-export const sendNotification = async ({io,recipientId,senderId = null,type,title,message,postId = null,commentId = null,replaceExisting = false}) => {
+export const sendNotification = async ({io,recipientId,senderId = null,type,title,message,postId = null,commentId = null,attemptId = null,replaceExisting = false}) => {
   let notification = null;
   if (replaceExisting && postId) {
     const existing = await findNotificationByTarget({ user_id: recipientId, type, post_id: postId });
@@ -24,7 +24,8 @@ export const sendNotification = async ({io,recipientId,senderId = null,type,titl
       title,
       message,
       post_id: postId,
-      comment_id: commentId
+      comment_id: commentId,
+      attempt_id: attemptId
     });
   }
   const unreadCount = await getUnreadNotificationCount(recipientId);
@@ -46,7 +47,7 @@ export const sendNotification = async ({io,recipientId,senderId = null,type,titl
         type: type || "",
         postId: postId || "",
         commentId: commentId || "",
-        attemptId: type === "test_result_synced" ? (postId || "") : "",
+        attemptId: attemptId || "",
       }).catch(err => console.error("[FCM Async Error]:", err.message));
     }
   } catch (err) {

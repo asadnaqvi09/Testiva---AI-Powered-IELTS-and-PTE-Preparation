@@ -32,19 +32,19 @@ class _PremiumModalState extends State<PremiumModal> {
       keyName: 'basic_ielts',
       title: 'Basic IELTS',
       subtitle: 'All IELTS singular + full mocks',
-      price: 'Rs 399',
+      price: 'Rs 100',
     ),
     _PlanOption(
       keyName: 'basic_pte',
       title: 'Basic PTE',
       subtitle: 'All PTE full mocks',
-      price: 'Rs 399',
+      price: 'Rs 100',
     ),
     _PlanOption(
       keyName: 'premium',
       title: 'Premium',
       subtitle: 'IELTS + PTE unlocked',
-      price: 'Rs 699',
+      price: 'Rs 200',
     ),
   ];
 

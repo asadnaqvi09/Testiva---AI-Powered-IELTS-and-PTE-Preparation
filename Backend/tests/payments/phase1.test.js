@@ -7,8 +7,8 @@ import { verifyWebhookSignature, createHostedCheckout, setSafepayClientForTests 
 
 test("plan prices in paisa, env override", () => {
   const p = getPlanCatalog({});
-  assert.equal(p.basic_ielts.amount, 39900);
-  assert.equal(p.premium.amount, 69900);
+  assert.equal(p.basic_ielts.amount, 10000);
+  assert.equal(p.premium.amount, 20000);
   assert.equal(getPlanCatalog({ PAYMENT_BASIC_PRICE_PKR: "10" }).basic_pte.amount, 1000);
   assert.equal(formatPkr(19950), "Rs 199.50");
 });

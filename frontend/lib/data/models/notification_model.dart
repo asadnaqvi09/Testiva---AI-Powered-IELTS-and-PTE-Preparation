@@ -27,6 +27,7 @@ class NotificationModel {
   final DateTime createdAt;
   final String? postId;
   final String? commentId;
+  final String? attemptIdRaw;
   final NotificationSender? sender;
 
   NotificationModel({
@@ -38,6 +39,7 @@ class NotificationModel {
     required this.createdAt,
     this.postId,
     this.commentId,
+    this.attemptIdRaw,
     this.sender,
   });
 
@@ -66,6 +68,7 @@ class NotificationModel {
       createdAt: createdAt,
       postId: json['post_id']?.toString(),
       commentId: json['comment_id']?.toString(),
+      attemptIdRaw: json['attempt_id']?.toString(),
       sender: senderMap != null ? NotificationSender.fromJson(senderMap) : null,
     );
   }
@@ -80,5 +83,11 @@ class NotificationModel {
 
   bool get isTestResultSynced => type == 'test_result_synced';
 
-  String? get attemptId => isTestResultSynced ? postId : null;
+  // naya: attempt_id column; purani rows ke liye post_id fallback
+  String? get attemptId {
+    if (!isTestResultSynced) return null;
+    final raw = attemptIdRaw;
+    if (raw != null && raw.isNotEmpty) return raw;
+    return postId;
+  }
 }

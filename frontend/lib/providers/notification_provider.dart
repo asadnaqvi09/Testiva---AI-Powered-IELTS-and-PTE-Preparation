@@ -135,9 +135,11 @@ class NotificationProvider extends ChangeNotifier {
   }) {
     final type = data['type']?.toString() ?? '';
     if (type == 'test_result_synced') {
-      final attemptId =
-          data['postId']?.toString() ?? data['attemptId']?.toString();
-      if (attemptId != null && attemptId.isNotEmpty) {
+      // naya push: attemptId; purana push: postId (khali string ho sakta hai)
+      final attemptId = [data['attemptId'], data['postId']]
+          .map((v) => v?.toString() ?? '')
+          .firstWhere((v) => v.isNotEmpty, orElse: () => '');
+      if (attemptId.isNotEmpty) {
         pendingAttemptId = attemptId;
         if (navigate) {
           pendingDashboardTab = 4;
@@ -168,6 +170,7 @@ class NotificationProvider extends ChangeNotifier {
       createdAt: _notifications[index].createdAt,
       postId: _notifications[index].postId,
       commentId: _notifications[index].commentId,
+      attemptIdRaw: _notifications[index].attemptIdRaw,
       sender: _notifications[index].sender,
     );
     _unreadCount = (_unreadCount - 1).clamp(0, 999);
@@ -196,6 +199,7 @@ class NotificationProvider extends ChangeNotifier {
           createdAt: n.createdAt,
           postId: n.postId,
           commentId: n.commentId,
+          attemptIdRaw: n.attemptIdRaw,
           sender: n.sender,
         );
       }

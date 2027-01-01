@@ -106,7 +106,11 @@ export const getModuleFocusRecommendation = async (userId, examType = "IELTS") =
   if (!skipGroqTips && isGroqConfigured()) {
     try {
       const prompt = buildModuleFocusPrompt(exam, performance);
-      const json = await generateJsonFromGroq(prompt);
+      // gpt-oss reasoning model hai: 300 tokens soch mein khatam ho jate the (khali jawab, HTTP 400)
+      const json = await generateJsonFromGroq(prompt, 2, {
+        maxTokens: 1200,
+        reasoningEffort: "low",
+      });
       const recommendation = normalizeGroqRecommendation(json);
       await writeCache(key, recommendation);
       return { ...recommendation, cached: false };

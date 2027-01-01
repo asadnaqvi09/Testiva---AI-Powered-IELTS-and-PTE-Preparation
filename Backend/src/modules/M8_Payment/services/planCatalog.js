@@ -6,8 +6,8 @@ const toPaisa = (rupees, fallbackRupees) => {
 };
 
 export const getPlanCatalog = (env = process.env) => {
-  const basic = toPaisa(env.PAYMENT_BASIC_PRICE_PKR, 399);
-  const premium = toPaisa(env.PAYMENT_PREMIUM_PRICE_PKR, 699);
+  const basic = toPaisa(env.PAYMENT_BASIC_PRICE_PKR, 100);
+  const premium = toPaisa(env.PAYMENT_PREMIUM_PRICE_PKR, 200);
   return {
     basic_ielts: { key: "basic_ielts", label: "Basic IELTS", subscription: "basic", unlocked_exam: "IELTS", amount: basic, currency: "PKR" },
     basic_pte: { key: "basic_pte", label: "Basic PTE", subscription: "basic", unlocked_exam: "PTE", amount: basic, currency: "PKR" },

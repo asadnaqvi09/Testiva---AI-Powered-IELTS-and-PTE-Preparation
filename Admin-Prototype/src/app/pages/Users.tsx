@@ -24,7 +24,7 @@ const UNLOCK_OPTIONS = [
   { value: 'PTE', label: 'PTE only' },
   { value: 'BOTH', label: 'Both exams' },
 ];
-const PLAN_LABELS: Record<string, string> = { free: 'Free', basic: 'Basic ₨399', premium: 'Premium ₨699' };
+const PLAN_LABELS: Record<string, string> = { free: 'Free', basic: 'Basic ₨100', premium: 'Premium ₨200' };
 
 export function Users() {
   const [users, setUsers] = useState<any[]>([]);

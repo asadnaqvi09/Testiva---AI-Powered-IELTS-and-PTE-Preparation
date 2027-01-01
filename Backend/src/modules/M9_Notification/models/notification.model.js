@@ -1,9 +1,10 @@
 import pool from "../../../config/db.js";
 
-export const createNotification = async ({ user_id, actor_id = null, type, title, message, post_id = null, comment_id = null }) => {
+// attempt_id: test-result notifications ke liye (post_id sirf community posts ka FK hai)
+export const createNotification = async ({ user_id, actor_id = null, type, title, message, post_id = null, comment_id = null, attempt_id = null }) => {
   const result = await pool.query(
-    `INSERT INTO notifications (user_id, actor_id, type, title, message, post_id, comment_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO notifications (user_id, actor_id, type, title, message, post_id, comment_id, attempt_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING *`,
     [
       user_id,
@@ -12,7 +13,8 @@ export const createNotification = async ({ user_id, actor_id = null, type, title
       title,
       message,
       post_id,
-      comment_id
+      comment_id,
+      attempt_id
     ]
   );
   return result.rows[0];
@@ -54,7 +56,7 @@ export const createBulkNotifications = async ({ recipientIds, senderId = null, t
 
 export const getUserNotifications = async (userId, limit = 20, offset = 0) => {
   const result = await pool.query(
-    `SELECT n.id, n.type, n.title, n.message, n.post_id, n.comment_id, n.is_read, n.created_at, json_build_object('id', u.id, 'full_name', u.full_name, 'avatar_url', u.avatar_url) AS sender
+    `SELECT n.id, n.type, n.title, n.message, n.post_id, n.attempt_id, n.comment_id, n.is_read, n.created_at, json_build_object('id', u.id, 'full_name', u.full_name, 'avatar_url', u.avatar_url) AS sender
     FROM notifications n
     LEFT JOIN users u ON u.id = n.actor_id
     WHERE n.user_id = $1

@@ -235,6 +235,6 @@ export const handleTestResultSyncedNotification = async (io, { userId, attemptId
         type: "test_result_synced",
         title: "Test Result Uploaded",
         message: `Your "${testTitle || "mock test"}" result has been uploaded and evaluated. Tap to view in All Tests.`,
-        postId: attemptId,
+        attemptId,
     });
 };

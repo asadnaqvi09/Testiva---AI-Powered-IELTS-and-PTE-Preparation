@@ -172,7 +172,7 @@ class _HeaderSectionState extends State<HeaderSection> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Upgrade to Basic — unlock mock tests Rs399/mo',
+                'Upgrade to Basic — unlock mock tests Rs100',
                 style: TextStyle(
                   fontFamily: 'Inter',
                   color: AppTheme.isDark(context) ? const Color(0xFFFFD591) : const Color(0xFF874D00),
