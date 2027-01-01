@@ -6,6 +6,7 @@ import { computeAttemptBandScores, aggregateWritingBand } from "../../utils/band
 import { evaluateReadingSection } from "../M6_AI/evaluators/reading.evaluator.js";
 import { evaluateListeningSection } from "../M6_AI/evaluators/listening.evaluator.js";
 import * as writingEvaluation from "../M6_AI/evaluators/writing.evaluator.js";
+import { isUnscoredSpeakingPrompt } from "../M6_AI/utils/speakingScoreSanitize.js";
 import * as speakingEvaluation from "../M6_AI/evaluators/speaking.evaluator.js";
 import {
   tryConsumeMockAiSlot,
@@ -177,6 +178,9 @@ syncQueue.process(async (job) => {
     const isPte = String(examType).toUpperCase() === "PTE";
     const isSingular = (scoreMeta?.test_category || "") === "singular_module";
     let cumulativeFeedback = [];
+    // Writing/Speaking ke tips alag jama hote hain, end mein ek ek line banti hai
+    const writingTips = [];
+    const speakingTips = [];
     const writingScores = [];
     const speakingScores = [];
 
@@ -253,7 +257,7 @@ syncQueue.process(async (job) => {
               fb.detailed_analysis ||
               fb.general_critique,
           );
-          cumulativeFeedback.push(`[Writing Feedback]: ${critique}`);
+          if (critique) writingTips.push(critique);
           const writingPayload = JSON.stringify({
             type: "writing",
             overall_band_score: band,
@@ -283,6 +287,26 @@ syncQueue.process(async (job) => {
 
     // Step 5: speaking sawal 2-2 karke (8 ek saath bhejne se rate limit lagti thi)
     await runWithLimit(speakingJobs, SPEAKING_CONCURRENCY, async (resp) => {
+      // Personal Introduction (PTE): score nahi hota, AI call bhi nahi; sirf record rehti hai
+      if (isUnscoredSpeakingPrompt(resp.question_text, resp.sub_question_type)) {
+        await Progress.updateResponseAiFeedback(
+          attemptId,
+          resp.question_id,
+          JSON.stringify({
+            type: "speaking",
+            not_scored: true,
+            overall_band_score: 0,
+            fluency_coherence_score: 0,
+            lexical_resource_score: 0,
+            grammatical_range_score: 0,
+            pronunciation_feedback: "",
+            improvement_tips: "This task is not scored. Your recording is saved with your attempt.",
+            transcribed_text: "",
+            fast_path: false,
+          }),
+        ).catch(() => {});
+        return;
+      }
       if (!mockAiAllowed) {
         await Progress.updateResponseAiFeedback(
           attemptId,
@@ -292,7 +316,7 @@ syncQueue.process(async (job) => {
         return;
       }
       try {
-        const sData = resolveSpeakingInput(resp);
+        const sData = { ...resolveSpeakingInput(resp), examType };
         if (!sData.transcribedText && !sData.audioUrl) {
           console.warn(
             `[AI RECOVERY]: Attempt ${attemptId} speaking q ${resp.question_id} had no audio/transcript`,
@@ -328,7 +352,7 @@ syncQueue.process(async (job) => {
             fb.improvement_suggestions ||
             fb.detailed_analysis,
         );
-        cumulativeFeedback.push(`[Speaking Feedback]: ${critique}`);
+        if (critique) speakingTips.push(critique);
         const speakingPayload = JSON.stringify({
           type: "speaking",
           overall_band_score: band,
@@ -363,7 +387,7 @@ syncQueue.process(async (job) => {
     const avgOrZero = (scores) => {
       if (!scores.length) return 0;
       const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
-      return isPte ? Math.round(mean) : Math.round(mean * 2) / 2;
+      return isPte ? Math.round(mean * 10) / 10 : Math.round(mean * 2) / 2;
     };
     const calculatedWritingScore =
       aggregateWritingBand(writingScores, examType) ||
@@ -380,6 +404,14 @@ syncQueue.process(async (job) => {
       : Number(testMeta?.listening_score) || Number(testData.listening_score) || 0;
     const wScore = calculatedWritingScore;
     const sScore = calculatedSpeakingScore;
+    const tipLine = (label, tips) => {
+      const uniq = [...new Set(tips.map((t) => String(t).trim()).filter(Boolean))].slice(0, 3);
+      return uniq.length ? `${label}: ${uniq.join(" ")}` : "";
+    };
+    const writingLine = tipLine("Writing", writingTips);
+    const speakingLine = tipLine("Speaking", speakingTips);
+    if (speakingLine) cumulativeFeedback.push(speakingLine);
+    if (writingLine) cumulativeFeedback.push(writingLine);
     if (readingEval.total) cumulativeFeedback.unshift(readingEval.feedback);
     if (listeningEval.total) cumulativeFeedback.unshift(listeningEval.feedback);
     let computedBand;
@@ -391,7 +423,7 @@ syncQueue.process(async (job) => {
     if (!isPte) {
       computedBand = Math.round(computedBand * 2) / 2;
     } else {
-      computedBand = Math.round(computedBand);
+      computedBand = Math.round(computedBand * 10) / 10;
     }
     await Progress.updateAttemptScores(attemptId, {
       overall_band_score: computedBand,

@@ -8,6 +8,7 @@ import { scoreWritingFromModel } from "./writing.logic.js";
 import {
   buildWritingFastPathScore,
   shouldUseWritingFastPath,
+  resolveMinWords,
 } from "../utils/writingScoreSanitize.js";
 
 export { scoreWritingFromModel };
@@ -75,9 +76,13 @@ export const evaluateWriting = async (
     }
     rawText = typeof rawText === "string" ? rawText : "";
 
+    // Task ki apni word-limit (min_words ya question text se) fast-path ko task-aware banati hai
+    const taskMinWords = resolveMinWords(questionText, isMultipartOptions.minWords);
+    const fastOpts = { minWords: taskMinWords };
+
     // Fast-path: skip Gemini for empty / gibberish / tiny answers.
-    if (shouldUseWritingFastPath(rawText)) {
-      const scored = buildWritingFastPathScore(rawText, testType);
+    if (shouldUseWritingFastPath(rawText, fastOpts)) {
+      const scored = buildWritingFastPathScore(rawText, testType, fastOpts);
       console.log(
         `[Writing] fast_path reason=${scored._fast_path_reason} band=${scored.overall_band_score} attempt=${attemptId}`,
       );
@@ -94,6 +99,7 @@ export const evaluateWriting = async (
       `${testType || "IELTS"} Writing`,
       questionText,
       processedText,
+      testType,
     );
     // Gemini pehle, fail ho to Groq (daily quota / 429 / 503)
     const modelJson = await generateScoringJson(prompt, { task: "writing" });

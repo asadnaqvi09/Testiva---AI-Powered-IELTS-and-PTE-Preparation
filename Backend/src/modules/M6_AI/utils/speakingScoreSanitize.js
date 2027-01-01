@@ -15,6 +15,20 @@ const clampBand = (n, max = 9, min = 1) => {
   return Math.min(max, Math.max(min, v));
 };
 
+// "blah blah", "la la la" jaisi awazein: asli English nahi (gibberish)
+const NONSENSE_TOKEN_RE = /^(bla+h*|blah+|la+|na+|ha+h*|hah+|lol|asdf|qwerty)$/i;
+
+/** PTE "Personal Introduction" score nahi hota (sirf record hoti hai). */
+export const isUnscoredSpeakingPrompt = (questionText = "", subType = "") => {
+  if (/personal[_\s-]*intro/i.test(String(subType || ""))) return true;
+  const head = String(questionText || "").slice(0, 80);
+  return /\[\s*personal introduction/i.test(head) || /personal introduction\s*[\u2014\u2013-]\s*not scored/i.test(head);
+};
+
+/** Answer Short Question mein 1-2 lafz ka jawab bilkul theek hota hai. */
+export const isShortAnswerPrompt = (questionText = "") =>
+  /answer short question/i.test(String(questionText || "").slice(0, 80));
+
 const normalizeWords = (text) =>
   String(text || "")
     .toLowerCase()
@@ -23,9 +37,10 @@ const normalizeWords = (text) =>
     .filter(Boolean);
 
 /**
- * @returns {'empty'|'placeholder'|'too_short'|'ok'}
+ * @returns {'empty'|'gibberish'|'placeholder'|'too_short'|'ok'}
+ * opts.shortAnswer: Answer Short Question (1-2 lafz ka asli jawab fast-path nahi hoga)
  */
-export const classifySpeakingTranscript = (transcript) => {
+export const classifySpeakingTranscript = (transcript, opts = {}) => {
   const raw = String(transcript || "").trim();
   if (
     !raw ||
@@ -41,10 +56,20 @@ export const classifySpeakingTranscript = (transcript) => {
   if (PLACEHOLDER_RE.test(joined) || FILLER_ONLY_RE.test(joined)) {
     return "placeholder";
   }
-  // Repeated single token ("hello hello hello")
+  // Nonsense awazein ("blah blah", "la la la") ya ek hi lafz baar baar: har length par gibberish (band 1)
   const unique = new Set(words);
-  if (unique.size === 1 && words.length <= 6) {
-    return "placeholder";
+  if (words.length >= 2 && words.every((w) => NONSENSE_TOKEN_RE.test(w))) {
+    return "gibberish";
+  }
+  if (words.length >= 2 && unique.size === 1) {
+    return "gibberish";
+  }
+  if (words.length >= 6 && unique.size <= 2) {
+    return "gibberish";
+  }
+  if (opts.shortAnswer) {
+    // Answer Short Question: asli 1-3 lafz ka jawab AI tak jaye
+    return "ok";
   }
   if (words.length <= 3) return "placeholder";
   if (words.length < 8) return "too_short";
@@ -76,12 +101,16 @@ const applyCap = (feedback, maxBand, tip) => {
 /**
  * Instant low band when transcript is already known to be inadequate (skip Gemini).
  */
-export const buildSpeakingFastPathFeedback = (transcript) => {
-  const quality = classifySpeakingTranscript(transcript);
+export const buildSpeakingFastPathFeedback = (transcript, opts = {}) => {
+  const quality = classifySpeakingTranscript(transcript, opts);
   let band = 1;
   let tip =
     "No clear speech was detected. Record a full answer to the question.";
-  if (quality === "placeholder") {
+  if (quality === "gibberish") {
+    band = 1;
+    tip =
+      "Your response did not contain real English words. Listen to the prompt and answer in clear English.";
+  } else if (quality === "placeholder") {
     band = 1.5;
     tip =
       "This response was too short or not a real answer (e.g. only a greeting). Speak in full sentences that address the question.";
@@ -107,19 +136,19 @@ export const buildSpeakingFastPathFeedback = (transcript) => {
   };
 };
 
-export const shouldUseSpeakingFastPath = (transcript) => {
-  const q = classifySpeakingTranscript(transcript);
-  return q === "empty" || q === "placeholder" || q === "too_short";
+export const shouldUseSpeakingFastPath = (transcript, opts = {}) => {
+  const q = classifySpeakingTranscript(transcript, opts);
+  return q === "empty" || q === "gibberish" || q === "placeholder" || q === "too_short";
 };
 
 /**
  * Cap inflated Gemini scores when transcript quality is clearly inadequate.
  */
-export const sanitizeSpeakingFeedback = (feedbackJson, transcriptHint = "") => {
+export const sanitizeSpeakingFeedback = (feedbackJson, transcriptHint = "", opts = {}) => {
   const fb = { ...(feedbackJson || {}) };
   const transcript =
     fb.transcribed_text || transcriptHint || "";
-  const quality = classifySpeakingTranscript(transcript);
+  const quality = classifySpeakingTranscript(transcript, opts);
 
   // Always normalize numeric bands to half-steps in range.
   for (const k of [
@@ -163,6 +192,13 @@ export const sanitizeSpeakingFeedback = (feedbackJson, transcriptHint = "") => {
       fb,
       1.0,
       "No clear speech was detected. Record a full answer to the question.",
+    );
+  }
+  if (quality === "gibberish") {
+    return applyCap(
+      fb,
+      1.0,
+      "Your response did not contain real English words. Listen to the prompt and answer in clear English.",
     );
   }
   if (quality === "placeholder") {

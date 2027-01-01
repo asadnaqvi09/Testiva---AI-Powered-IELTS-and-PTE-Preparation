@@ -28,13 +28,17 @@ class SkillScoresRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    // IntrinsicHeight + stretch: subtitle ho ya na ho, saare tiles barabar height ke
+    return IntrinsicHeight(
+      child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < skills.length; i++) ...[
           if (i > 0) const SizedBox(width: 8),
           Expanded(child: _SkillCard(skill: skills[i])),
         ],
       ],
+    ),
     );
   }
 }
@@ -58,6 +62,7 @@ class _SkillCard extends StatelessWidget {
         border: Border.all(color: AppTheme.borderColor(context)),
       ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(skill.icon, size: 18, color: skill.color),
           const SizedBox(height: 6),

@@ -669,7 +669,76 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
 
   int _wordCount(String text) => text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
 
+  /// Matching mein jahan stems aur options barabar hon (reorder type) wahan har position
+  /// sirf ek baar use ho sakti hai. Duplicate wale question ka index list (current scope mein).
+  bool _matchingHasDuplicate(dynamic ans, List<String> keys) {
+    if (ans is! Map) return false;
+    final used = <String>{};
+    for (final k in keys) {
+      final v = ans[k]?.toString().trim() ?? '';
+      if (v.isEmpty) continue;
+      if (!used.add(v)) return true;
+    }
+    return false;
+  }
+
+  List<int> _duplicateMatchingIndices() {
+    var from = 0;
+    var to = _questions.length;
+    if (_useSectionTimers) {
+      final sec = _currentSection;
+      if (sec != null) {
+        from = sec.startIndex;
+        to = sec.endIndex;
+      }
+    }
+    final out = <int>[];
+    for (var i = from; i < to && i < _questions.length; i++) {
+      final q = _questions[i];
+      if (q.kind != QuestionKind.matching) continue;
+      final keys = q.matchingKeys
+          .map((p) => p['key'] ?? '')
+          .where((k) => k.isNotEmpty)
+          .toList();
+      final opts = q.options.map((o) => o.trim()).where((o) => o.isNotEmpty).toList();
+      if (keys.isEmpty || keys.length != opts.length) continue;
+      if (_matchingHasDuplicate(_answers[i], keys)) out.add(i);
+    }
+    return out;
+  }
+
+  /// Submit / Next Section se pehle: duplicate position ho to rok do (timer ya force submit ko nahi rokta)
+  bool _blockForDuplicateMatching() {
+    final bad = _duplicateMatchingIndices();
+    if (bad.isEmpty) return false;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Fix your answers', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text(
+          'In a matching question you used the same position twice. Each position can be used only once.',
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              unawaited(_stopListeningAudio());
+              setState(() => _currentIndex = bad.first);
+              _syncTextController();
+              _scheduleDraftSave();
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0066F5)),
+            child: const Text('Fix now', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    return true;
+  }
+
   void _confirmNextSection() {
+    if (_blockForDuplicateMatching()) return;
     final nextName = _sections[_sectionIndex + 1].sectionName;
     showDialog(
       context: context,
@@ -694,6 +763,7 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
 
   void _confirmSubmit() {
     if (_isSubmitting) return;
+    if (_blockForDuplicateMatching()) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1500,15 +1570,30 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
             style: TextStyle(color: AppTheme.secondaryText(context), fontSize: 13),
           );
         }
-        return MatchingEngineWidget(
-          questionsToMatch: keys,
-          availableOptions: opts,
-          selectedAnswers: selected,
-          onOptionChanged: (question, option) {
-            final m = Map<String, String>.from(selected);
-            m[question] = option;
-            _setAnswer(m);
-          },
+        final hasDup =
+            keys.length == opts.length && _matchingHasDuplicate(selected, keys);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MatchingEngineWidget(
+              questionsToMatch: keys,
+              availableOptions: opts,
+              selectedAnswers: selected,
+              onOptionChanged: (question, option) {
+                final m = Map<String, String>.from(selected);
+                m[question] = option;
+                _setAnswer(m);
+              },
+            ),
+            if (hasDup)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Each position can be used only once.',
+                  style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+          ],
         );
       case QuestionKind.writing:
         final text = (_answers[_currentIndex] as String?) ?? '';

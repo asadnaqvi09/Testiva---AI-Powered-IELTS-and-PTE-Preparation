@@ -4,8 +4,27 @@ export function roundIeltsBand(band) {
   return Math.round(Math.min(9, Math.max(0, band)) * 2) / 2;
 }
 
+// PTE: andar 0-9 scale par 0.1 tak (integer rounding se average kharab hota tha)
 export function roundPteBand(band) {
-  return Math.round(Math.min(9, Math.max(0, band)));
+  return Math.round(Math.min(9, Math.max(0, band)) * 10) / 10;
+}
+
+/** Internal 0-9 band -> PTE style estimated score (10-90). 0 = score nahi. */
+export function bandToPteScore(band) {
+  const b = Number(band) || 0;
+  if (b <= 0) return 0;
+  return Math.min(90, Math.max(10, Math.round(10 + (Math.min(9, b) / 9) * 80)));
+}
+
+/** PTE (GSE) score -> CEFR */
+export function pteScoreToCefr(score) {
+  const s = Number(score) || 0;
+  if (s >= 85) return "C2";
+  if (s >= 76) return "C1";
+  if (s >= 59) return "B2";
+  if (s >= 43) return "B1";
+  if (s >= 30) return "A2";
+  return "A1";
 }
 
 const READING_MIN_CORRECT = [
@@ -30,6 +49,10 @@ function lookupBand(scaledOutOf40, table) {
 
 function scaleTo40Band(correct, total, table, examType) {
   if (!total || total <= 0) return 0;
+  // PTE: seedha percentage -> 0-9 (10-90 score = 10 + ratio*80); IELTS table nahi
+  if ((examType || "").toUpperCase() === "PTE") {
+    return roundPteBand((Number(correct) / Number(total)) * 9);
+  }
   const ielts = lookupBand((Number(correct) / Number(total)) * 40, table);
   return (examType || "").toUpperCase() === "PTE" ? roundPteBand(ielts) : roundIeltsBand(ielts);
 }
@@ -192,7 +215,9 @@ export function aggregateWritingBand(scoredItems, examType = "IELTS") {
 /** Map overall/section band (0–9 style) to a CEFR label. */
 export function bandToCefr(band, examType = "IELTS") {
   const b = Number(band) || 0;
-  void examType;
+  if (String(examType || "").toUpperCase() === "PTE") {
+    return pteScoreToCefr(bandToPteScore(b));
+  }
   if (b >= 8.5) return "C2";
   if (b >= 7.0) return "C1";
   if (b >= 5.5) return "B2";

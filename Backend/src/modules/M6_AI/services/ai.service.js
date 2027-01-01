@@ -58,7 +58,7 @@ export const processEvaluation = async (userId, attemptId, testType, moduleType,
     });
   }
   if (mod === "speaking") {
-    return await speakingEvaluation.evaluateSpeakingTask(userId, attemptId, data);
+    return await speakingEvaluation.evaluateSpeakingTask(userId, attemptId, { ...data, examType: testType });
   }
   if (mod === "reading") {
     const responses = await progressModel.getAttemptResponses(attemptId);
@@ -146,7 +146,10 @@ export const processFullTestAI = async (attemptId) => {
   for (const sr of speakingResponses) {
     try {
       console.log(`[AI Service] Evaluating Speaking Question ID: ${sr.question_id}`);
-      const transcriptionData = resolveSpeakingInput(sr);
+      const transcriptionData = {
+        ...resolveSpeakingInput(sr),
+        examType: String(attempt.test_type || "IELTS").toUpperCase(),
+      };
       const fb = await speakingEvaluation.evaluateSpeakingTask(
         attempt.user_id, 
         attemptId, 
@@ -193,7 +196,7 @@ export const processFullTestAI = async (attemptId) => {
   const avgOrZero = (scores) => {
     if (!scores.length) return 0;
     const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
-    return isPte ? Math.round(mean) : Math.round(mean * 2) / 2;
+    return isPte ? Math.round(mean * 10) / 10 : Math.round(mean * 2) / 2;
   };
 
   const readingEval = evaluateReadingSection(responses, examType);
@@ -215,7 +218,7 @@ export const processFullTestAI = async (attemptId) => {
   if (!isPte) {
     overallBand = Math.round(overallBand * 2) / 2;
   } else {
-    overallBand = Math.round(overallBand);
+    overallBand = Math.round(overallBand * 10) / 10;
   }
 
   await progressModel.updateAttemptScores(attemptId, {

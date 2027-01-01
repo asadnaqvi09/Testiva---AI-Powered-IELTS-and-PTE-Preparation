@@ -7,9 +7,21 @@ const PLACEHOLDER_RE =
   /^(hello|hi|hey|test|testing|ok|okay|yes|no|yeah|asdf|qwerty)([.!?\s]*)$/i;
 
 /**
+ * Task ki word-limit: pehle min_words, warna question text se ("between 5 and 75 words").
+ * Fast-path ka "too short" threshold: task ka minimum, lekin 20 se zyada kabhi nahi
+ * (Summarize Written Text mein 5-75 words allowed hain, essay wala 20 yahan galat tha).
+ */
+export const resolveMinWords = (questionText = "", minWords = 0) => {
+  const given = Number(minWords) || 0;
+  if (given > 0) return given;
+  const m = String(questionText || "").match(/between\s+(\d+)\s+and\s+\d+\s+words/i);
+  return m ? Number(m[1]) : 0;
+};
+
+/**
  * @returns {'empty'|'gibberish'|'too_short'|'ok'}
  */
-export const classifyWritingText = (text) => {
+export const classifyWritingText = (text, opts = {}) => {
   const raw = String(text || "").trim();
   if (!raw) return "empty";
 
@@ -38,27 +50,33 @@ export const classifyWritingText = (text) => {
   const unique = new Set(words.map((w) => w.toLowerCase()));
   if (unique.size === 1 && words.length <= 5) return "gibberish";
 
-  if (words.length < 20) return "too_short";
+  const minWords = Number(opts.minWords) || 0;
+  const tooShortBelow = minWords > 0 ? Math.min(minWords, 20) : 20;
+  if (words.length < tooShortBelow) return "too_short";
   return "ok";
 };
 
-const tipFor = (quality, wordCount) => {
+const tipFor = (quality, wordCount, examType = "IELTS") => {
   if (quality === "empty") {
     return "No essay was submitted. Write a full response that addresses the task.";
   }
   if (quality === "gibberish") {
     return "This response is not meaningful English. Write a clear essay that answers the question.";
   }
-  return `Response is too short (${wordCount} word${wordCount === 1 ? "" : "s"}). IELTS writing needs a developed essay (typically 150+ / 250+ words).`;
+  const shortMsg = `Response is too short (${wordCount} word${wordCount === 1 ? "" : "s"}).`;
+  if ((examType || "").toUpperCase() === "PTE") {
+    return `${shortMsg} Write a complete response that meets the word limit given in the task.`;
+  }
+  return `${shortMsg} IELTS writing needs a developed essay (typically 150+ / 250+ words).`;
 };
 
 /**
  * Instant low-band score object (same shape as scoreWritingFromModel output).
  */
-export const buildWritingFastPathScore = (rawText, examType = "IELTS") => {
+export const buildWritingFastPathScore = (rawText, examType = "IELTS", opts = {}) => {
   const text = String(rawText || "").trim();
   const wordCount = text ? text.split(/\s+/).filter(Boolean).length : 0;
-  const quality = classifyWritingText(text);
+  const quality = classifyWritingText(text, opts);
 
   let band = 1;
   if (quality === "empty") band = 1;
@@ -69,7 +87,7 @@ export const buildWritingFastPathScore = (rawText, examType = "IELTS") => {
     band = Math.round(band);
   }
 
-  const tip = tipFor(quality, wordCount);
+  const tip = tipFor(quality, wordCount, examType);
   return {
     overall_band_score: band,
     task_response_score: band,
@@ -89,5 +107,5 @@ export const buildWritingFastPathScore = (rawText, examType = "IELTS") => {
   };
 };
 
-export const shouldUseWritingFastPath = (text) =>
-  classifyWritingText(text) !== "ok";
+export const shouldUseWritingFastPath = (text, opts = {}) =>
+  classifyWritingText(text, opts) !== "ok";

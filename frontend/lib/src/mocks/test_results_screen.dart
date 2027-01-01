@@ -176,6 +176,31 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
     return {'improvement_tips': text, 'type': 'speaking_legacy'};
   }
 
+  /// Writing feedback ka readable text (payload JSON ho to improvement_tips, warna plain text)
+  String _writingFeedbackText(Map<String, dynamic>? fb, dynamic raw) {
+    final tips = fb?['improvement_tips']?.toString().trim() ?? '';
+    if (tips.isNotEmpty) return tips;
+    return raw?.toString() ?? '';
+  }
+
+  /// Backend PTE result ke liye "10-90" scale bhejta hai (andar ka band 0-9 hi rehta hai)
+  bool get _isPteScale => _resultData?['score_scale']?.toString() == '10-90';
+
+  /// 0-9 band -> PTE estimated score (backend ke `bandToPteScore` jaisa)
+  int _pteScore(double band) {
+    if (band <= 0) return 0;
+    final v = (10 + (band.clamp(0, 9) / 9) * 80).round();
+    return v.clamp(10, 90);
+  }
+
+  /// Band ko screen ke liye text: PTE = 10-90 integer, IELTS = band (x ya x.5)
+  String _fmtBand(double band) {
+    if (_isPteScale) return _pteScore(band).toString();
+    return band.toStringAsFixed(band % 1 == 0 ? 0 : 1);
+  }
+
+  String get _scoreWord => _isPteScale ? 'Score' : 'Band';
+
   String _speakingQualityLabel(double band) {
     if (band <= 0) return 'Pending';
     if (band >= 6.5) return 'Strong';
@@ -245,6 +270,69 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
     return 0;
   }
 
+  /// Question text ke shuru ka "[Task Name] ..." (agar ho) alag nikalta hai
+  String? _taskNameFromText(String text) {
+    final m = RegExp(r'^\s*\[([^\]]{2,60})\]').firstMatch(text);
+    if (m == null) return null;
+    // "Personal Introduction — not scored" -> "Personal Introduction"
+    return m.group(1)!.split(RegExp(r'\s[—–-]\s')).first.trim();
+  }
+
+  String _stripTaskPrefix(String text) =>
+      text.replaceFirst(RegExp(r'^\s*\[[^\]]{2,60}\]\s*'), '');
+
+  /// Chip ka naam: pehle question ka asli task naam, warna type se (IELTS wale
+  /// "Speaking P1" / "Opinion Essay" PTE par nahi dikhte)
+  String _chipText(String questionText, String typeRaw, String fallbackType) {
+    final named = _taskNameFromText(questionText);
+    if (named != null) return named;
+    final isPte = (_resultData?['main_info']?['test_type']?.toString() ?? '')
+        .toUpperCase()
+        .contains('PTE');
+    final key = typeRaw.toLowerCase().replaceAll(' ', '_');
+    if (isPte) {
+      if (key.startsWith('part_')) return 'Speaking';
+      const essays = {
+        'opinion', 'discussion', 'problem_solution',
+        'advantages_disadvantages', 'two_part_question',
+      };
+      if (essays.contains(key)) return 'Writing';
+    }
+    return TestRuntimeParser.chipLabel(typeRaw.isNotEmpty ? typeRaw : fallbackType);
+  }
+
+  /// Matching/reorder answer: [{key: sentence, value: position}, ...]
+  bool _isMatchingList(dynamic v) =>
+      v is List &&
+      v.isNotEmpty &&
+      v.every((e) => e is Map && e.containsKey('key') && e.containsKey('value'));
+
+  /// Position ke order mein "1. sentence" (raw {key:..., value:...} nahi)
+  String _formatMatching(List items) {
+    final rows = items.map((e) {
+      final m = e as Map;
+      return MapEntry(_parseInt(m['value']), m['key']?.toString() ?? '');
+    }).toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    return rows
+        .map((r) => '${r.key > 0 ? '${r.key}.' : '-'} ${r.value}')
+        .join('\n');
+  }
+
+  /// Correct answer ka saaf text: matching sorted, list comma se, "a|b|c" mein se pehla jawab
+  String _formatCorrectAnswer(dynamic c) {
+    if (c == null) return '';
+    if (_isMatchingList(c)) return _formatMatching(c as List);
+    if (c is List) return c.map((e) => e.toString()).join(', ');
+    final text = c.toString();
+    if (text.contains('|')) {
+      final parts =
+          text.split('|').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.first;
+    }
+    return text;
+  }
+
   String _formatAnswer(dynamic ans, {String? audioUrl, String? sectionType}) {
     final section = (sectionType ?? '').toLowerCase();
     final hasAudio = audioUrl != null && audioUrl.trim().isNotEmpty;
@@ -275,6 +363,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
       if (ans.isEmpty) return '';
       return ans.toString();
     }
+    if (_isMatchingList(ans)) return _formatMatching(ans as List);
     if (ans is List) return ans.join(', ');
     final asText = ans.toString().trim();
     if (asText == '{}' || asText == 'null') {
@@ -291,7 +380,12 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Test Saved Offline')),
         body: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            24,
+            24,
+            24 + MediaQuery.of(context).padding.bottom,
+          ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -413,7 +507,13 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        // Bottom inset: navigation bar ke peeche buttons na chhupein
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.of(context).padding.bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -492,11 +592,19 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                         ? 'UNOFFICIAL OFFLINE BAND'
                         : _isPending
                             ? 'PRELIMINARY SCORE'
-                            : 'ESTIMATED BAND SCORE',
+                            : (_isPteScale
+                                ? 'ESTIMATED PTE SCORE (10-90)'
+                                : 'ESTIMATED BAND SCORE'),
                     style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1),
                   ),
                   const SizedBox(height: 8),
-                  Text('$bandScore', style: const TextStyle(color: Colors.white, fontSize: 54, fontWeight: FontWeight.bold)),
+                  Text(
+                      _isPteScale
+                          ? (_resultData?['pte_scores'] is Map
+                              ? '${_parseInt((_resultData!['pte_scores'] as Map)['overall'])}'
+                              : '${_pteScore(bandScore)}')
+                          : '$bandScore',
+                      style: const TextStyle(color: Colors.white, fontSize: 54, fontWeight: FontWeight.bold)),
                   if ((mainInfo['cefr_level']?.toString() ?? '').isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
@@ -572,7 +680,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                           label: 'Reading',
                           icon: Icons.menu_book_outlined,
                           color: Colors.purple,
-                          band: rScore,
+                          band: _isPteScale ? _pteScore(rScore).toDouble() : rScore,
                           subtitle: rTotal > 0 ? '$rCorrect/$rTotal' : '',
                         ));
                       }
@@ -586,7 +694,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                           label: 'Listening',
                           icon: Icons.headphones_outlined,
                           color: Colors.green,
-                          band: lScore,
+                          band: _isPteScale ? _pteScore(lScore).toDouble() : lScore,
                           subtitle: lTotal > 0 ? '$lCorrect/$lTotal' : '',
                         ));
                       }
@@ -600,7 +708,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                           label: 'Writing',
                           icon: Icons.edit_outlined,
                           color: Colors.orange,
-                          band: wScore,
+                          band: _isPteScale ? _pteScore(wScore).toDouble() : wScore,
                           pending: writingPending && wScore <= 0,
                           subtitle:
                               writingPending && wScore <= 0 ? 'AI…' : '',
@@ -616,7 +724,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                           label: 'Speaking',
                           icon: Icons.mic_none_rounded,
                           color: Colors.pink,
-                          band: sScore,
+                          band: _isPteScale ? _pteScore(sScore).toDouble() : sScore,
                           pending: speakingPending && sScore <= 0,
                           subtitle:
                               speakingPending && sScore <= 0 ? 'AI…' : '',
@@ -712,6 +820,16 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                   final speakingBand = speakingFb != null
                       ? _parseDouble(speakingFb['overall_band_score'])
                       : 0.0;
+                  final writingFb = section == 'writing'
+                      ? _parseSpeakingFeedback(q['ai_feedback_per_question'])
+                      : null;
+                  final writingBand = writingFb != null
+                      ? _parseDouble(writingFb['overall_band_score'])
+                      : 0.0;
+                  final displayBand = isSpeaking ? speakingBand : writingBand;
+                  // Personal Introduction jaisa task: score nahi hota
+                  final notScored =
+                      isSpeaking && speakingFb?['not_scored'] == true;
                   final qualityLabel = isSpeaking && speakingBand > 0
                       ? _speakingQualityLabel(speakingBand)
                       : null;
@@ -724,7 +842,9 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                     sectionType: section,
                   );
                   final typeRaw = q['sub_type']?.toString() ?? q['type']?.toString() ?? '';
-                  final typeLabel = TestRuntimeParser.chipLabel(typeRaw.isNotEmpty ? typeRaw : (q['type']?.toString() ?? ''));
+                  final rawQuestionText = q['question'] as String? ?? '';
+                  final typeLabel = _chipText(
+                      rawQuestionText, typeRaw, q['type']?.toString() ?? '');
                   final hasAudio = audioUrl != null && audioUrl.trim().isNotEmpty;
                   final isThisPlaying =
                       _reviewPlaying && _playingReviewUrl == audioUrl?.trim();
@@ -740,6 +860,10 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                     statusText = isCorrect ? 'Correct' : 'Incorrect';
                     statusIcon =
                         isCorrect ? Icons.check_circle : Icons.cancel;
+                  } else if (notScored) {
+                    statusColor = const Color(0xFF64748B);
+                    statusText = 'Not scored';
+                    statusIcon = Icons.remove_circle_outline;
                   } else if (isSpeaking && speakingBand > 0) {
                     statusColor = qualityColor ?? const Color(0xFFDC2626);
                     statusText = qualityLabel ?? 'Needs work';
@@ -761,6 +885,12 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                     statusText = weakHint ? 'Needs work' : 'Reviewed';
                     statusIcon =
                         weakHint ? Icons.cancel : Icons.info_outline;
+                  } else if (section == 'writing' && writingBand > 0) {
+                    statusColor = _speakingQualityColor(writingBand);
+                    statusText = _speakingQualityLabel(writingBand);
+                    statusIcon = writingBand >= 5.0
+                        ? Icons.check_circle
+                        : Icons.cancel;
                   } else if (isAi) {
                     statusColor = const Color(0xFFF59E0B);
                     statusText = 'AI reviewed';
@@ -771,7 +901,15 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                     statusIcon = Icons.remove_circle_outline;
                   }
 
-                  return Container(
+                  // Section badalne par heading (Speaking / Writing / Reading / Listening)
+                  final prevSection = index > 0
+                      ? ((reviewList[index - 1] as Map)['section_type']
+                              ?.toString() ??
+                          '')
+                          .toLowerCase()
+                      : '';
+                  final showSectionHeader = index == 0 || prevSection != section;
+                  final reviewCard = Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: statusColor.withValues(alpha: 0.04),
@@ -830,10 +968,10 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                                 ),
                               ),
                             ),
-                            if (speakingBand > 0) ...[
+                            if (displayBand > 0) ...[
                               const Spacer(),
                               Text(
-                                'Band ${speakingBand.toStringAsFixed(speakingBand % 1 == 0 ? 0 : 1)}',
+                                '$_scoreWord ${_fmtBand(displayBand)}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -845,7 +983,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          q['question'] as String? ?? '',
+                          _stripTaskPrefix(rawQuestionText),
                           style: TextStyle(
                             fontSize: 13,
                             color: AppTheme.primaryText(context),
@@ -974,7 +1112,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                         if (!isAi && q['correct_answer'] != null) ...[
                           const SizedBox(height: 4),
                           Text(
-                            'Correct: ${q['correct_answer']}',
+                            'Correct: ${_formatCorrectAnswer(q['correct_answer'])}',
                             style: const TextStyle(color: Colors.green, fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                         ],
@@ -1019,8 +1157,30 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
+                                if (section == 'writing' &&
+                                    writingFb != null &&
+                                    writingBand > 0) ...[
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      _criteriaChip(context, 'Task',
+                                          _parseDouble(writingFb['task_response_score'])),
+                                      _criteriaChip(context, 'Coherence',
+                                          _parseDouble(writingFb['coherence_cohesion_score'])),
+                                      _criteriaChip(context, 'Lexical',
+                                          _parseDouble(writingFb['lexical_resource_score'])),
+                                      _criteriaChip(context, 'Grammar',
+                                          _parseDouble(writingFb['grammatical_range_score'])),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                ],
                                 Text(
-                                  q['ai_feedback_per_question'].toString(),
+                                  section == 'writing'
+                                      ? _writingFeedbackText(
+                                          writingFb, q['ai_feedback_per_question'])
+                                      : q['ai_feedback_per_question'].toString(),
                                   style: TextStyle(
                                     fontSize: 12,
                                     height: 1.4,
@@ -1033,6 +1193,27 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
                         ],
                       ],
                     ),
+                  );
+                  if (!showSectionHeader) return reviewCard;
+                  final headerTitle = section.isEmpty
+                      ? 'Questions'
+                      : '${section[0].toUpperCase()}${section.substring(1)}';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(top: index == 0 ? 0 : 10, bottom: 8),
+                        child: Text(
+                          headerTitle,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            color: AppTheme.primaryText(context),
+                          ),
+                        ),
+                      ),
+                      reviewCard,
+                    ],
                   );
                 },
               ),
@@ -1140,9 +1321,7 @@ class _TestResultsScreenState extends State<TestResultsScreen> {
   }
 
   Widget _criteriaChip(BuildContext context, String label, double band) {
-    final text = band > 0
-        ? '$label ${band.toStringAsFixed(band % 1 == 0 ? 0 : 1)}'
-        : label;
+    final text = band > 0 ? '$label ${_fmtBand(band)}' : label;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(

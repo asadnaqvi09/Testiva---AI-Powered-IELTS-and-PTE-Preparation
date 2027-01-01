@@ -4,7 +4,7 @@ import * as progressModel from "../models/progress.model.js";
 import { addSyncJob } from "../../M5_Offline/sync.queue.js";
 import { submitFullTestSchema } from "../validator/progress.validator.js";
 import { cacheDelByPrefix } from "../../../utils/redisCache.js";
-import { computeAttemptBandScores, sumMarks, bandToCefr } from "../../../utils/bandScore.js";
+import { computeAttemptBandScores, sumMarks, bandToCefr, bandToPteScore } from "../../../utils/bandScore.js";
 import { evaluateReadingSection } from "../../M6_AI/evaluators/reading.evaluator.js";
 import { evaluateListeningSection } from "../../M6_AI/evaluators/listening.evaluator.js";
 import { tryConsumeMockAiSlot } from "../../M6_AI/services/mockAiBudget.service.js";
@@ -383,6 +383,18 @@ export const getTestResult = async (req, res) => {
       data: {
         schema_version: 1,
         next_poll_after_ms: pending ? 4000 : null,
+        // PTE: app 10-90 "estimated score" dikhaye; IELTS: band (0-9)
+        score_scale: String(examType).toUpperCase() === "PTE" ? "10-90" : "0-9",
+        pte_scores:
+          String(examType).toUpperCase() === "PTE"
+            ? {
+                overall: bandToPteScore(attempt.overall_band_score),
+                reading: bandToPteScore(attempt.reading_score),
+                listening: bandToPteScore(attempt.listening_score),
+                writing: bandToPteScore(attempt.writing_score),
+                speaking: bandToPteScore(attempt.speaking_score),
+              }
+            : null,
         main_info: {
           test_title: attempt.test_title,
           test_type: attempt.test_type,

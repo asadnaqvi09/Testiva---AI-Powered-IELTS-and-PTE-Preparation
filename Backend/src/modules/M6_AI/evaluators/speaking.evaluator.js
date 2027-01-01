@@ -15,6 +15,7 @@ import {
   sanitizeSpeakingFeedback,
   buildSpeakingFastPathFeedback,
   shouldUseSpeakingFastPath,
+  isShortAnswerPrompt,
 } from "../utils/speakingScoreSanitize.js";
 import { transcribeWithGroq } from "../utils/groq.stt.js";
 import { isGroqConfigured } from "../../../config/groq.js";
@@ -59,6 +60,7 @@ const evaluateFromTranscript = async (transcriptionData) => {
     transcriptionData.durationSeconds ?? 0,
     transcriptionData.questionText || transcriptionData.question_text || "",
     transcriptionData.cueCard || transcriptionData.cue_card || "",
+    transcriptionData.examType || "IELTS",
   );
   // Gemini pehle, fail ho to Groq (daily quota / 429 / 503)
   const feedbackJson = await generateScoringJson(prompt, { task: "speaking" });
@@ -72,6 +74,7 @@ const evaluateFromAudio = async (audioUrl, transcriptionData) => {
     transcriptionData.questionText || transcriptionData.question_text || "",
     transcriptionData.cueCard || transcriptionData.cue_card || "",
     transcriptionData.transcribedText || "",
+    transcriptionData.examType || "IELTS",
   );
   const feedbackJson = await generateJsonFromMultimodal([
     inlinePart,
@@ -96,10 +99,13 @@ export const evaluateSpeakingTask = async (
     const audioUrl =
       data.audioUrl || data.audio_response_url || data.audio_url || null;
 
+    // Answer Short Question mein 1-2 lafz ka jawab sahi hota hai (fast-path "too short" na lagaye)
+    const sOpts = { shortAnswer: isShortAnswerPrompt(data.questionText) };
+
     // Fast-path when transcript already proves a non-answer (skip Gemini).
     const knownTranscript = String(data.transcribedText || "").trim();
-    if (knownTranscript && shouldUseSpeakingFastPath(knownTranscript)) {
-      const fast = buildSpeakingFastPathFeedback(knownTranscript);
+    if (knownTranscript && shouldUseSpeakingFastPath(knownTranscript, sOpts)) {
+      const fast = buildSpeakingFastPathFeedback(knownTranscript, sOpts);
       console.log(
         `[Speaking] fast_path reason=${fast._fast_path_reason} band=${fast.overall_band_score} attempt=${attemptId}`,
       );
@@ -113,9 +119,10 @@ export const evaluateSpeakingTask = async (
     }
 
     // No audio and no usable speech → instant empty score.
-    if (!audioUrl && shouldUseSpeakingFastPath(knownTranscript || "No speech detected")) {
+    if (!audioUrl && shouldUseSpeakingFastPath(knownTranscript || "No speech detected", sOpts)) {
       const fast = buildSpeakingFastPathFeedback(
         knownTranscript || "No speech detected",
+        sOpts,
       );
       await persistSpeakingFeedback(
         userId,
@@ -217,8 +224,8 @@ export const evaluateSpeakingTask = async (
       }
 
       // After STT: skip Gemini if transcript is empty / placeholder / tiny.
-      if (shouldUseSpeakingFastPath(data.transcribedText)) {
-        const fast = buildSpeakingFastPathFeedback(data.transcribedText);
+      if (shouldUseSpeakingFastPath(data.transcribedText, sOpts)) {
+        const fast = buildSpeakingFastPathFeedback(data.transcribedText, sOpts);
         console.log(
           `[Speaking] fast_path after STT reason=${fast._fast_path_reason} attempt=${attemptId}`,
         );
@@ -241,6 +248,7 @@ export const evaluateSpeakingTask = async (
     feedbackJson = sanitizeSpeakingFeedback(
       feedbackJson,
       data.transcribedText || "",
+      sOpts,
     );
 
     await persistSpeakingFeedback(
