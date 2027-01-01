@@ -9,6 +9,7 @@ import {
   verifyWebhookSignature,
 } from "../services/safepay.service.js";
 import { startCheckout, fulfillCheckout } from "../services/payment.service.js";
+import { planAddsAccess } from "../services/entitlement.js";
 import { previewRefund, refundPayment, finalizeRefund } from "../services/refund.service.js";
 import {
   findCheckoutByRef,
@@ -35,8 +36,18 @@ const unlockedUserPayload = (user) => ({
   unlocked_exam: resolveUnlockedExam(user),
 });
 
-export const listPlans = async (_req, res) => {
+export const listPlans = async (req, res) => {
   const catalog = getPlanCatalog();
+  // User ke hisaab se plans: jo access pehle se hai wo nahi, aur Premium student ko nahi dikhana
+  let user = null;
+  try {
+    user = await findUserById(req.user.id);
+  } catch (_) {
+    user = null;
+  }
+  const visible = Object.values(catalog).filter(
+    (p) => p.key !== "premium" && (!user || planAddsAccess(user, p)),
+  );
   const descs = {
     basic_ielts: "Unlock IELTS premium mocks",
     basic_pte: "Unlock PTE premium mocks",
@@ -44,7 +55,8 @@ export const listPlans = async (_req, res) => {
   };
   return res.json({
     success: true,
-    data: Object.values(catalog).map((p) => ({
+    all_unlocked: !!user && visible.length === 0,
+    data: visible.map((p) => ({
       plan: p.key,
       label: p.label,
       price: p.amount / 100,

@@ -552,7 +552,8 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
         return;
       }
       if (_sectionIndex < _sections.length - 1) {
-        _advanceToSection(_sectionIndex + 1);
+        // Section badalne se pehle confirm (wapas purane section mein nahi ja sakte)
+        _confirmNextSection();
         return;
       }
       _confirmSubmit();
@@ -667,6 +668,29 @@ class _DynamicTestScreenState extends State<DynamicTestScreen>
   }
 
   int _wordCount(String text) => text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+
+  void _confirmNextSection() {
+    final nextName = _sections[_sectionIndex + 1].sectionName;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Finish this section?', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text('You will move to $nextName and cannot come back to this section.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Stay')),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _advanceToSection(_sectionIndex + 1);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0066F5)),
+            child: const Text('Next Section', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _confirmSubmit() {
     if (_isSubmitting) return;

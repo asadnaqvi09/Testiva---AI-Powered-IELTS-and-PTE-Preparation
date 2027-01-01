@@ -1,6 +1,6 @@
 import pool from "../../../config/db.js";
 import { getPlan } from "./planCatalog.js";
-import { mergeEntitlement } from "./entitlement.js";
+import { mergeEntitlement, planAddsAccess } from "./entitlement.js";
 import { createHostedCheckout } from "./safepay.service.js";
 import {
   createCheckoutRow,
@@ -14,6 +14,11 @@ const USER_RETURNING = `id, email, full_name, role, subscription, preference, un
 export const startCheckout = async ({ user, planKey, redirectUrl, cancelUrl }) => {
   const plan = getPlan(planKey);
   if (!plan) throw Object.assign(new Error("Invalid plan"), { status: 400 });
+
+  // Jo access pehle se hai wo dobara khareedne se rokna (purani APK se bhi paisa nahi katega)
+  if (!planAddsAccess(user, plan)) {
+    throw Object.assign(new Error("You already have access to this exam. No payment needed."), { status: 409 });
+  }
 
   const row = await createCheckoutRow({ userId: user.id, plan: plan.key, amount: plan.amount, currency: plan.currency });
   const { tracker, checkoutUrl } = await createHostedCheckout({

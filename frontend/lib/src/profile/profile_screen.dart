@@ -429,7 +429,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool get _hasFullTestAccess {
     final role = _userData['role']?.toString().toLowerCase();
     final sub = _userData['subscription']?.toString().toLowerCase();
-    return role == 'admin' || sub == 'premium';
+    // Dono exams ka access (premium ya basic+basic = BOTH) ho to preference lock
+    final unlocked = _userData['unlocked_exam']?.toString().toUpperCase();
+    return role == 'admin' || sub == 'premium' || unlocked == 'BOTH';
   }
 
   Widget _buildPreferenceTile() {

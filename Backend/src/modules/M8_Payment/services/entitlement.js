@@ -33,3 +33,25 @@ export const recalcEntitlement = (payments) => {
   if (subscription === "free") unlocked_exam = null;
   return { subscription, unlocked_exam };
 };
+
+const EXAMS = ["IELTS", "PTE"];
+const norm = (v) => String(v || "").trim().toUpperCase();
+
+/** Exams jo user pehle se khol sakta hai: admin/premium = dono; paid track + registration preference milkar. */
+export const ownedExams = (user) => {
+  if (!user) return [];
+  if (user.role === "admin" || user.subscription === "premium") return [...EXAMS];
+  const owned = new Set();
+  for (const v of [norm(user.unlocked_exam), norm(user.preference)]) {
+    if (v === "BOTH") EXAMS.forEach((e) => owned.add(e));
+    else if (EXAMS.includes(v)) owned.add(v);
+  }
+  return EXAMS.filter((e) => owned.has(e));
+};
+
+/** true sirf tab jab plan se koi naya exam milta ho (warna khareedna bekar hai). */
+export const planAddsAccess = (user, plan) => {
+  const owned = ownedExams(user);
+  const needed = plan.unlocked_exam === "BOTH" ? EXAMS : [plan.unlocked_exam];
+  return needed.some((e) => !owned.includes(e));
+};

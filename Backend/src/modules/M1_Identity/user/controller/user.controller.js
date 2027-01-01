@@ -164,6 +164,10 @@ export const requestPreferenceChangeController = async (req,res)=> {
     if (!user) {
       return res.status(404).json({ success: false, message: "User profile record missing." });
     }
+    // Premium / dono exams wale user ki preference lock hai (unhein dono ka access hai)
+    if (resolveUnlockedExam(user) === "BOTH") {
+      return res.status(403).json({ success: false, message: "You have access to both exams, so preference change is not needed." });
+    }
     if (user.preference === targetPreference) {
       return res.status(400).json({ success: false, message: `Your preference profile status is already explicitly mapped to ${targetPreference}` });
     }

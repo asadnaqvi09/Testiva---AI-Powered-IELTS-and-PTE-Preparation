@@ -52,6 +52,8 @@ class _PremiumModalState extends State<PremiumModal> {
   bool _loading = false;
   bool _loadingPlans = true;
   bool _paymentsConfigured = true;
+  // Server ne khaali list di = user ke paas dono exams ka access pehle se hai
+  bool _allUnlocked = false;
   String? _pendingSessionId;
   String? _error;
   List<_PlanOption> _plans = List.of(_fallbackPlans);
@@ -85,6 +87,16 @@ class _PremiumModalState extends State<PremiumModal> {
         if (configured is bool) _paymentsConfigured = configured;
 
         final raw = body['data'];
+        if (raw is List && raw.isEmpty) {
+          if (mounted) {
+            setState(() {
+              _plans = [];
+              _allUnlocked = true;
+              _loadingPlans = false;
+            });
+          }
+          return;
+        }
         if (raw is List && raw.isNotEmpty) {
           final parsed = <_PlanOption>[];
           for (final item in raw) {
@@ -282,6 +294,8 @@ class _PremiumModalState extends State<PremiumModal> {
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(child: CircularProgressIndicator()),
             )
+          else if (_allUnlocked)
+            _allUnlockedCard()
           else
             ...[
               for (var i = 0; i < _plans.length; i++) ...[
@@ -306,7 +320,7 @@ class _PremiumModalState extends State<PremiumModal> {
             width: double.infinity,
             height: 52,
             child: ElevatedButton(
-              onPressed: _loading || _loadingPlans || !_paymentsConfigured
+              onPressed: _loading || _loadingPlans || _allUnlocked || !_paymentsConfigured
                   ? null
                   : _startCheckout,
               style: ElevatedButton.styleFrom(
@@ -329,6 +343,33 @@ class _PremiumModalState extends State<PremiumModal> {
                       'Continue to payment',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _allUnlockedCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.green.shade300),
+        color: Colors.green.withValues(alpha: 0.08),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle, color: Colors.green),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'You already have full access to your exams. No payment needed.',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppTheme.primaryText(context),
+              ),
             ),
           ),
         ],
