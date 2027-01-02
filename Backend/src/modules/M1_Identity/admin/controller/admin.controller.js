@@ -12,6 +12,7 @@ import {
   updateUserPreference,
 } from '../../user.model.js'
 import { validate as validateUUID } from "uuid";
+import { markTokenVersion } from '../../../../utils/tokenRevocation.js';
 import { syncQueue } from '../../../M5_Offline/sync.queue.js';
 import { listPaymentEventsPaginated } from '../../../M8_Payment/models/payment.model.js';
 
@@ -263,6 +264,8 @@ export const deleteAdminUser = async (req, res) => {
       [req.user.id, "Delete User", targetID, JSON.stringify({ email: target.email })],
     );
     await pool.query(`DELETE FROM users WHERE id = $1::uuid`, [targetID]);
+    // Purana access token foran reject ho: min token version bohat bari set (24h, access TTL se zyada)
+    await markTokenVersion(targetID, 2147483647);
     return res.status(200).json({
       success: true,
       message: "User deleted successfully",
