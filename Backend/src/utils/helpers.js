@@ -1,3 +1,4 @@
+import { paidExams, viewableExams } from "../modules/M8_Payment/services/entitlement.js";
 import bcrypt from "bcrypt";
 
 export const hashPassword = async (password) => {
@@ -25,22 +26,14 @@ export const resolveSubscription = (user) => {
  * BOTH = premium (or paid BOTH). Else paid IELTS/PTE. Else fall back to preference.
  */
 export const resolveUnlockedExam = (user) => {
-  if (!user) return null;
-  if (user.role === "admin") return "BOTH";
-  if (user.subscription === "premium") return "BOTH";
-  const paid = (user.unlocked_exam || "").toString().trim().toUpperCase();
-  if (paid === "BOTH" || paid === "IELTS" || paid === "PTE") return paid;
-  const pref = (user.preference || "").toString().trim().toUpperCase();
-  if (pref === "IELTS" || pref === "PTE") return pref;
-  return null;
+  // Plan A: sirf PAID exams. Preference yahan wapas nahi aati (wo sirf free tests deti hai).
+  const paid = paidExams(user);
+  if (paid.length === 2) return "BOTH";
+  return paid[0] || null;
 };
 
-export const getAllowedExamTypes = (user) => {
-  const unlocked = resolveUnlockedExam(user);
-  if (unlocked === "BOTH") return ["IELTS", "PTE"];
-  if (unlocked === "IELTS" || unlocked === "PTE") return [unlocked];
-  return [];
-};
+// Jin exams ke tests user ko dikhte hain: paid + onboarding preference (free tests)
+export const getAllowedExamTypes = (user) => viewableExams(user);
 
 export const canAccessExamType = (user, examType) => {
   const type = (examType || "").toString().trim().toUpperCase();
@@ -62,4 +55,4 @@ export const buildPagination = ({ page, limit, total }) => {
     pages: totalPages,
     totalPages,
   };
-};
+};

@@ -31,20 +31,20 @@ class _PremiumModalState extends State<PremiumModal> {
     _PlanOption(
       keyName: 'basic_ielts',
       title: 'Basic IELTS',
-      subtitle: 'All IELTS singular + full mocks',
+      subtitle: 'All IELTS premium mocks',
       price: 'Rs 100',
     ),
     _PlanOption(
       keyName: 'basic_pte',
       title: 'Basic PTE',
-      subtitle: 'All PTE full mocks',
+      subtitle: 'All PTE premium mocks',
       price: 'Rs 100',
     ),
     _PlanOption(
       keyName: 'premium',
       title: 'Premium',
       subtitle: 'IELTS + PTE unlocked',
-      price: 'Rs 200',
+      price: 'Rs 150',
     ),
   ];
 
@@ -68,11 +68,13 @@ class _PremiumModalState extends State<PremiumModal> {
     final unlocked = plan['unlocked_exam']?.toString().toUpperCase();
     switch (unlocked) {
       case 'IELTS':
-        return 'All IELTS singular + full mocks';
+        return 'All IELTS premium mocks';
       case 'PTE':
-        return 'All PTE full mocks';
+        return 'All PTE premium mocks';
       case 'BOTH':
-        return 'IELTS + PTE unlocked';
+        return (plan['is_upgrade'] == true)
+            ? 'Adds the other exam — pay only the difference'
+            : 'IELTS + PTE unlocked';
       default:
         return plan['subscription']?.toString() ?? 'Exam track unlock';
     }

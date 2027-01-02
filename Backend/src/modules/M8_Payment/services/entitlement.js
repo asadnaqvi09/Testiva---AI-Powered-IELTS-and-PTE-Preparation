@@ -1,4 +1,5 @@
 // Pure entitlement rules. Repurchase never downgrades access.
+// PLAN A: onboarding preference sirf FREE tests deti hai. Premium-flagged tests ke liye exam PAID hona chahiye.
 const RANK = { free: 0, basic: 1, premium: 2 };
 
 const unionExam = (a, b) => {
@@ -37,21 +38,33 @@ export const recalcEntitlement = (payments) => {
 const EXAMS = ["IELTS", "PTE"];
 const norm = (v) => String(v || "").trim().toUpperCase();
 
-/** Exams jo user pehle se khol sakta hai: admin/premium = dono; paid track + registration preference milkar. */
-export const ownedExams = (user) => {
+/** Jin exams ke premium tests user ne PAID kiye hain (admin / premium = dono). Preference yahan shamil nahi. */
+export const paidExams = (user) => {
   if (!user) return [];
   if (user.role === "admin" || user.subscription === "premium") return [...EXAMS];
-  const owned = new Set();
-  for (const v of [norm(user.unlocked_exam), norm(user.preference)]) {
-    if (v === "BOTH") EXAMS.forEach((e) => owned.add(e));
-    else if (EXAMS.includes(v)) owned.add(v);
-  }
-  return EXAMS.filter((e) => owned.has(e));
+  const v = norm(user.unlocked_exam);
+  if (v === "BOTH") return [...EXAMS];
+  return EXAMS.includes(v) ? [v] : [];
 };
 
-/** true sirf tab jab plan se koi naya exam milta ho (warna khareedna bekar hai). */
+/** Purana naam (payment.service / controller use karte hain): ab matlab = sirf paid exams. */
+export const ownedExams = paidExams;
+
+/** Jin exams ke tests user ko list mein dikhte hain: paid + onboarding preference (free tests ke liye). */
+export const viewableExams = (user) => {
+  if (!user) return [];
+  const set = new Set(paidExams(user));
+  const pref = norm(user.preference);
+  if (EXAMS.includes(pref)) set.add(pref);
+  return EXAMS.filter((e) => set.has(e));
+};
+
+/** Premium-flagged test kholne ke liye us exam ka paid hona zaroori hai. */
+export const canOpenPremiumTest = (user, examType) => paidExams(user).includes(norm(examType));
+
+/** true sirf tab jab plan se koi naya PAID exam milta ho (warna khareedna bekar hai). */
 export const planAddsAccess = (user, plan) => {
-  const owned = ownedExams(user);
+  const owned = paidExams(user);
   const needed = plan.unlocked_exam === "BOTH" ? EXAMS : [plan.unlocked_exam];
   return needed.some((e) => !owned.includes(e));
 };

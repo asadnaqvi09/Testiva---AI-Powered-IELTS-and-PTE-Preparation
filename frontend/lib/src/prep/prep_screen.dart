@@ -440,9 +440,8 @@ class _PrepScreenState extends State<PrepScreen> {
         unlocked == 'BOTH';
     final bool isAdmin = user['role'] == 'admin';
     if (isPremium || isAdmin) return false;
-    if (unlocked == 'IELTS' || unlocked == 'PTE') {
-      return unlocked != track.toUpperCase();
-    }
+    // Plan A: paid exam ya onboarding preference, dono khule rehte hain
+    if (unlocked == track.toUpperCase()) return false;
     final String userPref = user['preference'] ?? 'IELTS';
     return userPref.toUpperCase() != track.toUpperCase();
   }
@@ -615,4 +614,4 @@ class _PrepScreenState extends State<PrepScreen> {
       ),
     );
   }
-}
+}

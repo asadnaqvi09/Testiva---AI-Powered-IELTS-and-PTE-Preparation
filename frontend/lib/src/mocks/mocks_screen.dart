@@ -107,40 +107,42 @@ class _MocksScreenState extends State<MocksScreen> {
     return role == 'admin' || sub == 'premium' || unlocked == 'BOTH';
   }
 
-  bool _isPaidPlan() {
-    final sub =
-        UserNotifier.notifier.value['subscription']?.toString().toLowerCase();
-    final role =
-        UserNotifier.notifier.value['role']?.toString().toLowerCase();
-    return role == 'admin' || sub == 'basic' || sub == 'premium';
+  // Plan A: jin exams ke premium tests user ne PAID kiye hain (preference isme shamil nahi)
+  Set<String> _paidExams() {
+    if (_hasFullTestAccess()) return {'IELTS', 'PTE'};
+    final unlocked =
+        UserNotifier.notifier.value['unlocked_exam']?.toString().toUpperCase();
+    if (unlocked == 'IELTS' || unlocked == 'PTE') return {unlocked!};
+    return <String>{};
   }
 
-  // clean and optimized code — exam track OR premium-flagged mock
+  // Premium-flagged mock ke liye US exam ka paid hona zaroori hai
   bool _isMockLocked(MockTest mock) {
     if (!_canAccessExam(mock.examType)) return true;
-    if (mock.isPremium && !_isPaidPlan()) return true;
+    if (mock.isPremium && !_paidExams().contains(mock.examType.toUpperCase())) {
+      return true;
+    }
     return false;
   }
 
+  // Exam list mein dikhta hai agar paid ho ya onboarding preference ho (free tests ke liye)
   bool _canAccessExam(String examType) {
     final upper = examType.toUpperCase();
-    if (_hasFullTestAccess()) return true;
-    final user = UserNotifier.notifier.value;
-    final unlocked = user['unlocked_exam']?.toString().toUpperCase();
-    if (unlocked == 'IELTS' || unlocked == 'PTE') return unlocked == upper;
+    if (_paidExams().contains(upper)) return true;
     final preference =
-        (user['preference']?.toString() ?? 'IELTS').toUpperCase();
+        (UserNotifier.notifier.value['preference']?.toString() ?? 'IELTS')
+            .toUpperCase();
     return preference == upper;
   }
 
   String? get _examQuery {
     if (_filter == 'IELTS') return _canAccessExam('IELTS') ? 'IELTS' : null;
     if (_filter == 'PTE') return _canAccessExam('PTE') ? 'PTE' : null;
-    if (_hasFullTestAccess()) return 'ALL';
-    final unlocked =
-        UserNotifier.notifier.value['unlocked_exam']?.toString().toUpperCase();
-    if (unlocked == 'IELTS' || unlocked == 'PTE') return unlocked;
-    return UserNotifier.notifier.value['preference']?.toString() ?? 'IELTS';
+    final canI = _canAccessExam('IELTS');
+    final canP = _canAccessExam('PTE');
+    if (canI && canP) return 'ALL';
+    if (canP) return 'PTE';
+    return 'IELTS';
   }
 
   Future<void> _fetchMocks() async {
@@ -316,7 +318,7 @@ class _MocksScreenState extends State<MocksScreen> {
 
   String get _sectionLabel {
     if (_filter != 'All') return _filter.toUpperCase();
-    if (_hasFullTestAccess()) return 'ALL EXAMS';
+    if (_canAccessExam('IELTS') && _canAccessExam('PTE')) return 'ALL EXAMS';
     return (UserNotifier.notifier.value['preference']?.toString() ?? 'IELTS').toUpperCase();
   }
 

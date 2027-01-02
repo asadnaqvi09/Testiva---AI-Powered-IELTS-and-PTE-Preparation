@@ -1,6 +1,6 @@
 import Joi from "joi";
 import { createCheckoutSchema, confirmSchema } from "../validator/payment.validator.js";
-import { getPlanCatalog, getPlan, formatPkr } from "../services/planCatalog.js";
+import { getPlanCatalog, getPlan, formatPkr, priceForUser } from "../services/planCatalog.js";
 import {
   getSafepayConfig,
   isSafepayConfigured,
@@ -45,28 +45,32 @@ export const listPlans = async (req, res) => {
   } catch (_) {
     user = null;
   }
-  const visible = Object.values(catalog).filter(
-    (p) => p.key !== "premium" && (!user || planAddsAccess(user, p)),
-  );
+  // Plan A: sirf wahi plans jin se naya paid exam milta ho (Premium bhi, jab tak dono exams paid na hon)
+  const visible = Object.values(catalog).filter((p) => !user || planAddsAccess(user, p));
   const descs = {
-    basic_ielts: "Unlock IELTS premium mocks",
-    basic_pte: "Unlock PTE premium mocks",
-    premium: "Full unlock for both exams",
+    basic_ielts: "Unlock all IELTS premium mocks",
+    basic_pte: "Unlock all PTE premium mocks",
+    premium: "Unlock all IELTS and PTE premium mocks",
   };
   return res.json({
     success: true,
     all_unlocked: !!user && visible.length === 0,
-    data: visible.map((p) => ({
+    data: visible.map((p) => {
+      const price = priceForUser(user, p);
+      return {
       plan: p.key,
-      label: p.label,
-      price: p.amount / 100,
-      amount: p.amount,
-      price_label: formatPkr(p.amount),
+      label: price.is_upgrade ? "Upgrade to Premium" : p.label,
+      price: price.amount / 100,
+      amount: price.amount,
+      price_label: formatPkr(price.amount),
+      full_price_label: formatPkr(price.full_amount),
+      is_upgrade: price.is_upgrade,
       currency: p.currency,
       unlocked_exam: p.unlocked_exam,
       subscription: p.subscription,
       desc: descs[p.key],
-    })),
+      };
+    }),
     safepay_configured: isSafepayConfigured(),
   });
 };
@@ -102,7 +106,7 @@ export const createCheckoutSession = async (req, res) => {
         checkout_url: result.checkoutUrl,
         url: result.checkoutUrl,
         plan: value.plan,
-        amount: result.plan.amount,
+        amount: result.amount,
         currency: result.plan.currency,
       },
     });

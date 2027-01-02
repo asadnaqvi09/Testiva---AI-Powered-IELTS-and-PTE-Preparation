@@ -3,6 +3,7 @@ import cloudinary from "../../../config/cloudinary.js";
 import { cacheGetJson, cacheSetJson, cacheDelMany, cacheDelByPrefix } from "../../../utils/redisCache.js";
 import { findUserById } from "../../M1_Identity/user.model.js";
 import { getAllowedExamTypes, canAccessExamType, resolveUnlockedExam } from "../../../utils/helpers.js";
+import { paidExams } from "../../M8_Payment/services/entitlement.js";
 import * as testModel from "../models/test.model.js";
 import {
   createTestSchema,
@@ -22,6 +23,7 @@ async function resolveTestUserAccess(req) {
     preference: user.preference ?? null,
     unlocked_exam: resolveUnlockedExam(user),
     allowedExamTypes: getAllowedExamTypes(user),
+    paidExams: paidExams(user),
   };
 }
 
@@ -269,11 +271,11 @@ export const getTestPreview = async (req, res) => {
   }
 };
 
-function assertPaidPlanForPremiumTest(access, isPremium) {
+// Plan A: premium-flagged test ke liye US exam ka paid hona zaroori hai (Basic PTE se IELTS premium nahi khulta)
+function assertPaidPlanForPremiumTest(access, isPremium, examType) {
   if (!isPremium) return true;
   if (access.role === "admin") return true;
-  const sub = String(access.subscription || "free").toLowerCase();
-  return sub === "basic" || sub === "premium";
+  return (access.paidExams || []).includes(String(examType || "").trim().toUpperCase());
 }
 
 export const getTestRuntime = async (req, res) => {
@@ -299,7 +301,7 @@ export const getTestRuntime = async (req, res) => {
         return res.status(403).json({ success: false, message: "Access denied. Track is locked to your unlocked exam." });
       }
       // Premium-flagged mocks need basic/premium; always inherit listening audio URLs
-      if (!adminReview && !assertPaidPlanForPremiumTest(access, cached.is_premium)) {
+      if (!adminReview && !assertPaidPlanForPremiumTest(access, cached.is_premium, cached.exam_type)) {
         return res.status(403).json({
           success: false,
           message: "This mock requires a Basic or Premium plan.",
@@ -329,7 +331,7 @@ export const getTestRuntime = async (req, res) => {
           error: { code: "EXAM_LOCKED" },
         });
       }
-      if (!assertPaidPlanForPremiumTest(access, data.is_premium)) {
+      if (!assertPaidPlanForPremiumTest(access, data.is_premium, data.exam_type)) {
         return res.status(403).json({
           success: false,
           message: "This mock requires a Basic or Premium plan.",
@@ -610,7 +612,7 @@ export const getTestById = async (req, res) => {
       if (!assertExamAccess(access, cached.exam_type)) {
         return res.status(403).json({ success: false, message: "Access denied. Track is locked to your unlocked exam." });
       }
-      if (!assertPaidPlanForPremiumTest(access, cached.is_premium)) {
+      if (!assertPaidPlanForPremiumTest(access, cached.is_premium, cached.exam_type)) {
         return res.status(403).json({
           success: false,
           message: "This mock requires a Basic or Premium plan.",
@@ -626,7 +628,7 @@ export const getTestById = async (req, res) => {
       if (!assertExamAccess(access, testDetails.exam_type)) {
         return res.status(403).json({ success: false, message: "Access denied. Track is locked to your unlocked exam." });
       }
-      if (!assertPaidPlanForPremiumTest(access, testDetails.is_premium)) {
+      if (!assertPaidPlanForPremiumTest(access, testDetails.is_premium, testDetails.exam_type)) {
         return res.status(403).json({
           success: false,
           message: "This mock requires a Basic or Premium plan.",
@@ -747,4 +749,4 @@ export const deleteTest = async (req, res) => {
   } catch (error) {
     res.status(500).json({ success: false, message: "Internal Server Error" });
   }
-};
+};

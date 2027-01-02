@@ -1,5 +1,5 @@
 import pool from "../../../config/db.js";
-import { getPlan } from "./planCatalog.js";
+import { getPlan, priceForUser } from "./planCatalog.js";
 import { mergeEntitlement, planAddsAccess } from "./entitlement.js";
 import { createHostedCheckout } from "./safepay.service.js";
 import {
@@ -20,15 +20,17 @@ export const startCheckout = async ({ user, planKey, redirectUrl, cancelUrl }) =
     throw Object.assign(new Error("You already have access to this exam. No payment needed."), { status: 409 });
   }
 
-  const row = await createCheckoutRow({ userId: user.id, plan: plan.key, amount: plan.amount, currency: plan.currency });
+  // Qeemat user ke hisaab se (Basic ke baad Premium = sirf farq); server hi tay karta hai
+  const price = priceForUser(user, plan);
+  const row = await createCheckoutRow({ userId: user.id, plan: plan.key, amount: price.amount, currency: plan.currency });
   const { tracker, checkoutUrl } = await createHostedCheckout({
-    amount: plan.amount,
+    amount: price.amount,
     orderId: row.id,
     redirectUrl: `${redirectUrl}${redirectUrl.includes("?") ? "&" : "?"}order_id=${row.id}`,
     cancelUrl,
   });
   await setCheckoutTracker(row.id, tracker);
-  return { orderId: row.id, tracker, checkoutUrl, plan };
+  return { orderId: row.id, tracker, checkoutUrl, plan, amount: price.amount, isUpgrade: price.is_upgrade };
 };
 
 /**
